@@ -1,5 +1,6 @@
 # Environment variables & local secrets
-.env*
+.env
+.env.*
 !.env.example
 !.env.test.example
 
@@ -10,6 +11,8 @@ node_modules/
 # Production build outputs
 dist/
 */dist/
+build/
+*/build/
 .vercel/
 *.tsbuildinfo
 
