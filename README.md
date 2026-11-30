@@ -193,24 +193,21 @@ npm install && npm --prefix server install && npm --prefix client install
 
 ---
 
-### 4. Configure Environment Variables
+### 4. Running After Cloning: Configure Environment Variables
 
-Create your local `.env` configuration file from the provided example template:
+After cloning the repository and installing dependencies, create your own `.env` file from the `.env.example` template using PowerShell:
 
-```bash
-# Linux / macOS
-cp .env.example .env
-
-# Windows (Command Prompt)
-copy .env.example .env
-
-# Windows (PowerShell)
+```powershell
 Copy-Item .env.example .env
 ```
 
+*(On Linux/macOS use `cp .env.example .env`; in Windows Command Prompt use `copy .env.example .env`.)*
+
+Next, open `.env` and enter your own **database credentials** (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`) and **authentication secrets** (`JWT_SECRET`, `OTP_PEPPER`).
+
 #### Core Local Development Variables
 
-Update `.env` with your local database credentials and a secure JWT secret:
+Update `.env` with your local database credentials and authentication secrets:
 
 ```env
 # Server Runtime
@@ -613,7 +610,7 @@ Click **Deploy**. Your frontend is live with full CI/CD previews on every push.
 
 ### Student Exam Portal
 
-![Student Exam Portal](docs/screenshots/student-exam-portal.png)
+![Student Exam Portal (Sujan LR)](docs/screenshots/student-exam-portal.png)
 
 ---
 
