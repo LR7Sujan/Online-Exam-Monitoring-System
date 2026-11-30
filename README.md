@@ -602,15 +602,15 @@ Click **Deploy**. Your frontend is live with full CI/CD previews on every push.
 
 ### Admin Console
 
-![Admin Console](docs/screenshots/admin-console.png)
+![Admin Console](docs/screenshots/admin-console.jpg)
 
 ### Live Proctor Monitor
 
-![Live Proctor Monitor](docs/screenshots/live-proctor-monitor.png)
+![Live Proctor Monitor](docs/screenshots/live-proctor-monitor.jpg)
 
 ### Student Exam Portal
 
-![Student Exam Portal (Sujan LR)](docs/screenshots/student-exam-portal.png)
+![Student Exam Portal (Sujan LR)](docs/screenshots/student-exam-portal.jpg)
 
 ---
 
