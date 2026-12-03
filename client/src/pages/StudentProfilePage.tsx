@@ -157,7 +157,7 @@ export function StudentProfilePage() {
           }`}>
             {kpis.avgTrust !== null ? `${kpis.avgTrust}%` : 'N/A'}
           </div>
-          <span className="text-[10px] text-muted-foreground mt-1">Zero-trust baseline</span>
+          <span className="text-[10px] text-muted-foreground mt-1">Starting trust score</span>
         </div>
 
         <div className="p-4 rounded-2xl border border-border bg-surface shadow-xs flex flex-col justify-between">

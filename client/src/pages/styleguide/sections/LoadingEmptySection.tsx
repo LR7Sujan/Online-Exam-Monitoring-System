@@ -318,7 +318,7 @@ type DemoStatus = 'loading' | 'loaded' | 'empty' | 'error';
                     Active Telemetry Feed — Incident Audit
                   </h4>
                   <p className="text-[11px] font-mono text-muted-foreground">
-                    MySQL 8.0 ACID Triggers • Sub-20ms WebSocket Stream
+                    MySQL 8.0 ACID Triggers • Live WebSocket Stream
                   </p>
                 </div>
               </div>
@@ -597,9 +597,9 @@ type DemoStatus = 'loading' | 'loaded' | 'empty' | 'error';
               <div className="p-6 rounded-2xl border border-border bg-surface shadow-bento space-y-4 flex flex-col justify-between">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <h5 className="text-xs font-mono uppercase tracking-wider text-brand font-semibold flex items-center gap-1.5">
+                    <h5 className="text-xs font-medium text-brand flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5" />
-                      Zero-Trust Telemetry Engine
+                      Proctoring Telemetry Engine
                     </h5>
                     <span className="text-[10px] font-mono text-muted-foreground">InnoDB ACID</span>
                   </div>
@@ -637,7 +637,7 @@ type DemoStatus = 'loading' | 'loaded' | 'empty' | 'error';
                 </div>
 
                 <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] font-mono text-muted-foreground">
-                  <span>Sub-20ms WebSocket cluster</span>
+                  <span>Live WebSocket cluster</span>
                   <span className="text-brand font-semibold">Row-level Lock Active</span>
                 </div>
               </div>

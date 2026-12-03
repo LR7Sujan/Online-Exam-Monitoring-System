@@ -1718,7 +1718,7 @@ export function ExamDetailPage() {
               <div>
                 <span className="text-[10px] text-muted-foreground block">AUTHOR / CREATOR:</span>
                 <span className="font-bold text-foreground">
-                  {creator?.full_name ?? 'Dr. Elena Vance'}
+                  {creator?.full_name ?? 'Exam Administrator'}
                 </span>
                 <span className="text-muted-foreground block text-[11px]">
                   {creator?.email ?? 'admin@proctoriq.io'}

@@ -1,114 +1,80 @@
-import { Radio, ShieldCheck, ScanFace, Database, ArrowUpRight, Sparkles } from 'lucide-react';
-
 interface FeatureItem {
   id: string;
-  icon: React.ComponentType<{ className?: string }>;
   title: string;
-  badge: string;
+  tag: string;
   desc: string;
   detail: string;
-  accent: string;
-  colSpan?: 1 | 2;
 }
 
 const FEATURES: FeatureItem[] = [
   {
     id: 'monitoring',
-    icon: Radio,
-    title: 'Real-time Monitoring',
-    badge: 'WebSocket Engine',
-    desc: 'Sub-20ms WebSocket telemetry streaming webcam presence, window focus, clipboard snooping, and DevTools detection live to proctors.',
-    detail: 'Bi-directional proctoring socket cluster with automatic reconnection & heartbeat ping.',
-    accent: 'text-accent bg-accent-soft border-accent',
-    colSpan: 1,
+    title: 'Live session monitor',
+    tag: 'Realtime',
+    desc: 'Stream webcam presence, tab switches, clipboard actions, and developer tools events to proctors as they happen.',
+    detail: 'Polling and Pusher channels',
   },
   {
     id: 'trust-score',
-    icon: ShieldCheck,
-    title: 'Trust Score Engine',
-    badge: 'InnoDB Triggers',
-    desc: 'Authoritative 100-point radial integrity gauge deducted atomically in MySQL triggers upon infractions with dynamic penalty weights.',
-    detail: 'Atomic penalty point deductor with instant automatic session termination upon threshold breach.',
-    accent: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
-    colSpan: 1,
+    title: 'Trust score engine',
+    tag: 'InnoDB triggers',
+    desc: 'Students start at 100 points. Database triggers deduct configured penalties and terminate sessions below the threshold.',
+    detail: 'Atomic point deduction',
   },
   {
     id: 'face-detection',
-    icon: ScanFace,
-    title: 'AI Face Detection',
-    badge: 'MediaPipe Vision',
-    desc: 'Continuous client-side neural tracking for facial presence, 5-second absence (NO_FACE), and unauthorized multi-person flags (MULTIPLE_FACES).',
-    detail: 'Zero server video streaming: 100% edge detection protecting student biometric privacy.',
-    accent: 'text-accent bg-accent-soft border-accent',
-    colSpan: 1,
+    title: 'In-browser face detection',
+    tag: 'MediaPipe',
+    desc: 'Detect missing faces and multiple faces directly in the browser without streaming raw detection frames for analysis.',
+    detail: 'Client-side vision',
   },
   {
     id: 'audit-trail',
-    icon: Database,
-    title: 'Audit Trail',
-    badge: 'ACID Guaranteed',
-    desc: 'Cryptographically verified, immutable event logs and final grade evaluations locked with row-level SELECT ... FOR UPDATE transactions.',
-    detail: 'No duplicate grading guarantees, tamper-resistant snapshots, and full viva auditability.',
-    accent: 'text-accent bg-accent-soft border-accent',
-    colSpan: 1,
+    title: 'Immutable audit log',
+    tag: 'SQLSTATE 45000',
+    desc: 'Proctoring logs cannot be deleted once written. Proctors can dismiss false alarms with full point restoration.',
+    detail: 'Trigger-protected records',
   },
 ];
 
 export function FeatureBento() {
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-end justify-between">
         <div>
-          <span className="text-[11px] font-mono uppercase tracking-wider text-accent font-semibold flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            Core Capabilities
-          </span>
-          <h2 className="text-xl font-bold tracking-tight text-foreground mt-0.5">
-            Zero-Trust Architectural Foundation
+          <span className="text-xs font-medium text-accent">Capabilities</span>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground mt-0.5">
+            Built around exam integrity
           </h2>
         </div>
         <span className="text-xs font-mono text-muted-foreground hidden sm:inline">
-          MySQL 8.0 + MediaPipe + React 19
+          MySQL 8.0 · MediaPipe · React
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {FEATURES.map((feature) => {
-          const Icon = feature.icon;
-          return (
-            <div
-              key={feature.id}
-              className="group relative p-5 rounded-2xl border border-border bg-surface/80 hover:bg-surface hover:border-brand/40 shadow-sm hover:shadow-layered-sm transition-all duration-300 flex flex-col justify-between overflow-hidden hover:-translate-y-1"
-            >
-              {/* Top ambient spotlight glow */}
-              <div className="absolute -top-12 -right-12 w-28 h-28 bg-brand/10 rounded-full blur-2xl group-hover:bg-brand/20 transition-all pointer-events-none" />
-
-              <div>
-                <div className="flex items-center justify-between mb-3.5">
-                  <div className={`p-2.5 rounded-xl border ${feature.accent}`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-border bg-surface-elevated text-muted-foreground font-medium">
-                    {feature.badge}
-                  </span>
-                </div>
-
-                <h4 className="text-base font-semibold text-foreground group-hover:text-brand transition-colors">
-                  {feature.title}
-                </h4>
-
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {feature.desc}
-                </p>
+        {FEATURES.map((feature) => (
+          <div
+            key={feature.id}
+            className="p-5 rounded-2xl border border-border bg-surface flex flex-col justify-between gap-4"
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-foreground">{feature.title}</h3>
+                <span className="text-[11px] font-medium px-2 py-0.5 rounded-md border border-border bg-surface-elevated text-muted-foreground shrink-0">
+                  {feature.tag}
+                </span>
               </div>
-
-              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-[11px] font-mono text-muted-foreground group-hover:text-foreground transition-colors">
-                <span>{feature.detail}</span>
-                <ArrowUpRight className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-              </div>
+              <p className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
+                {feature.desc}
+              </p>
             </div>
-          );
-        })}
+
+            <div className="pt-3 border-t border-border text-xs text-muted-foreground">
+              {feature.detail}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

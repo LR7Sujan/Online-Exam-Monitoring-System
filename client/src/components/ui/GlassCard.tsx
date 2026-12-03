@@ -71,15 +71,15 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
       onMouseLeave?.(e);
     };
 
-    // Bento base surfaces: solid hairline border, soft layered shadow, 20px radius
+    // Solid surface variants with hairline border
     const baseVariant =
       variant === 'overlay'
-        ? 'rounded-[20px] border border-border bg-surface/80 backdrop-blur-xl text-foreground shadow-bento-xl'
+        ? 'rounded-2xl border border-border bg-surface text-foreground shadow-sm'
         : variant === 'panel'
-        ? 'rounded-[20px] border border-border bg-surface-elevated text-foreground shadow-bento-sm'
+        ? 'rounded-2xl border border-border bg-surface-elevated text-foreground'
         : variant === 'elevated'
-        ? 'rounded-[20px] border border-border bg-surface-elevated text-foreground shadow-bento'
-        : 'rounded-[20px] border border-border bg-surface text-foreground shadow-bento';
+        ? 'rounded-2xl border border-border bg-surface-elevated text-foreground'
+        : 'rounded-2xl border border-border bg-surface text-foreground';
 
     const glowClass = hoverEffect ? hoverGlowClasses[glow] : glowClasses[glow];
     const gradClass =

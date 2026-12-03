@@ -34,15 +34,15 @@ interface Ripple {
 // Linear / Vercel high-trust design variants
 const variantStyles: Record<NeonButtonVariant, string> = {
   primary:
-    'bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 text-accent-foreground font-medium shadow-sm hover:shadow-bento border border-accent/30',
+    'bg-accent hover:bg-accent/90 text-accent-foreground font-medium border border-accent/30',
   secondary:
-    'bg-surface-elevated hover:bg-muted text-foreground font-medium border border-border shadow-sm',
+    'bg-surface-elevated hover:bg-muted text-foreground font-medium border border-border',
   danger:
-    'bg-rose-600 hover:bg-rose-500 text-white font-medium shadow-sm hover:shadow-bento border border-rose-500/30',
+    'bg-rose-600 hover:bg-rose-500 text-white font-medium border border-rose-500/30',
   success:
-    'bg-emerald-600 hover:bg-emerald-500 text-white font-medium shadow-sm hover:shadow-bento border border-emerald-500/30',
+    'bg-emerald-600 hover:bg-emerald-500 text-white font-medium border border-emerald-500/30',
   outline:
-    'bg-transparent hover:bg-muted text-foreground border border-border font-medium shadow-sm',
+    'bg-transparent hover:bg-muted text-foreground border border-border font-medium',
   ghost:
     'bg-transparent hover:bg-muted text-muted-foreground hover:text-foreground font-medium border border-transparent',
 };

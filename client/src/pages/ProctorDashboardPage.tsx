@@ -535,7 +535,7 @@ export function ProctorDashboardPage({ initialTab = 'monitor' }: { initialTab?: 
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
-              Proctor Mission Control
+              Live Proctor Monitor
             </h1>
           </div>
 

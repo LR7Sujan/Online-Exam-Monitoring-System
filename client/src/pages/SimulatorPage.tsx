@@ -705,7 +705,7 @@ export const SimulatorPage: React.FC = () => {
                   : 'border-border bg-surface text-muted-foreground hover:text-foreground hover:bg-muted'
                   } disabled:opacity-50`}
               >
-                HIGH 🔥
+                HIGH
               </button>
             </div>
           </div>

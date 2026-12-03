@@ -356,8 +356,8 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
             </div>
           </div>
 
-          <span className="text-[9px] font-mono px-2 py-0.5 rounded-md bg-surface-elevated border border-border text-muted-foreground font-medium">
-            {activeTab === 'signin' ? 'JWT SECURED' : 'ZERO-TRUST'}
+          <span className="text-[11px] px-2 py-0.5 rounded-md bg-surface-elevated border border-border text-muted-foreground font-medium">
+            {activeTab === 'signin' ? 'Signed session' : 'Student registration'}
           </span>
         </div>
 
@@ -511,7 +511,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-md shadow-accent/20 hover:shadow-lg hover:shadow-accent/30 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-accent hover:bg-accent/90 active:scale-[0.99] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? (
                   <span className="inline-flex items-center gap-2">

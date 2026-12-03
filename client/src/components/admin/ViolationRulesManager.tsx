@@ -418,8 +418,8 @@ export function ViolationRulesManager() {
           </div>
 
           {/* Interactive Simulation Summary Statement */}
-          <div className="rounded-xl border border-brand/20 bg-brand/5 p-3 text-xs font-mono text-brand leading-relaxed">
-            💡 <strong>Live Calibration Preview:</strong>{' '}
+          <div className="rounded-xl border border-brand/20 bg-brand/5 p-3 text-xs text-brand leading-relaxed">
+            <strong>Live calibration preview:</strong>{' '}
             <span className="text-foreground">
               {infractionSummaryParts.length > 0
                 ? `A student with ${infractionSummaryParts.join(' and ')} ends at ${simulatedScore}%.`

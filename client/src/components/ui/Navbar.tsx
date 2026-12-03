@@ -24,18 +24,16 @@ export function Navbar() {
           { to: '/proctor', label: 'Live Monitor' },
         ]
       : user?.role === 'PROCTOR'
-        ? [{ to: '/proctor', label: 'Mission Control' }]
+        ? [{ to: '/proctor', label: 'Live Monitor' }]
         : user?.role === 'STUDENT'
           ? [{ to: '/student', label: 'Exam Console' }]
           : [];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-surface/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-border bg-surface">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-        <Link to={user ? '/home' : '/'} className="flex items-center gap-3 group">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-accent-from via-accent-via to-accent-to text-accent-foreground shadow-md shadow-accent/20 transition-transform group-hover:scale-105">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
+        <Link to={user ? '/home' : '/'} className="flex items-center gap-2.5 group">
+          <ShieldCheck className="h-6 w-6 text-accent" />
           <div>
             <div className="flex items-center gap-2">
               <span className="text-base font-bold tracking-tight text-foreground">
