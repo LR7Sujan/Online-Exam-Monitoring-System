@@ -15,9 +15,12 @@ export class LocalStorageAdapter implements StorageAdapter {
 
   constructor(rootDir?: string) {
     if (env.NODE_ENV === 'production' || process.env.NODE_ENV === 'production') {
-      throw new Error(
-        '[SAFETY GUARD VIOLATION] LocalStorageAdapter is strictly prohibited in production. Configure STORAGE_PROVIDER="blob" or "s3".'
-      );
+      const hasCustomVolumeDir = Boolean(process.env.UPLOAD_DIR || process.env.UPLOADS_DIR);
+      if (!hasCustomVolumeDir) {
+        console.warn(
+          '[Storage Warning] STORAGE_PROVIDER="local" in production without UPLOAD_DIR set to a persistent Railway volume: uploaded snapshots and recordings will be lost on redeploy.'
+        );
+      }
     }
     const resolvedUploadsDir = rootDir
       ? path.resolve(rootDir)

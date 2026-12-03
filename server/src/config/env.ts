@@ -43,6 +43,11 @@ for (const envPath of candidateEnvPaths) {
   }
 }
 
+// Support UPLOAD_DIR as primary/Railway-friendly alias for UPLOADS_DIR
+if (process.env.UPLOAD_DIR && !process.env.UPLOADS_DIR) {
+  process.env.UPLOADS_DIR = process.env.UPLOAD_DIR;
+}
+
 // Parse DATABASE_URL if provided to pre-populate DB_* environment variables
 if (process.env.DATABASE_URL) {
   try {
@@ -170,6 +175,33 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+const DEFAULT_JWT_SECRET = 'dev-proctoriq-jwt-secret-change-in-production';
+const DEFAULT_OTP_PEPPER = 'dev-proctoriq-otp-pepper-default-secret-min32chars';
+
+if (env.NODE_ENV === 'production') {
+  if (
+    !process.env.JWT_SECRET ||
+    env.JWT_SECRET === DEFAULT_JWT_SECRET ||
+    env.JWT_SECRET.startsWith('replace_with_')
+  ) {
+    console.error(
+      '[FATAL] JWT_SECRET must be set to a strong, non-default secret in production.'
+    );
+    process.exit(1);
+  }
+
+  if (
+    !process.env.OTP_PEPPER ||
+    env.OTP_PEPPER === DEFAULT_OTP_PEPPER ||
+    env.OTP_PEPPER.startsWith('replace_with_')
+  ) {
+    console.error(
+      '[FATAL] OTP_PEPPER must be set to a strong, non-default secret in production.'
+    );
+    process.exit(1);
+  }
+}
 
 /**
  * Strict Safety Guard:

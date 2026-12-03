@@ -106,8 +106,8 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
 
   // --- SIGN IN STATE ---
   const [activeRole, setActiveRole] = useState<RoleTab>('ADMIN');
-  const [email, setEmail] = useState('admin@proctoriq.io');
-  const [password, setPassword] = useState('ProctorIQ#2026');
+  const [email, setEmail] = useState(import.meta.env.PROD ? '' : 'admin@proctoriq.io');
+  const [password, setPassword] = useState(import.meta.env.PROD ? '' : 'ProctorIQ#2026');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [isDemoOpen, setIsDemoOpen] = useState(true);
@@ -527,7 +527,8 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
               </button>
             </form>
 
-            {/* Collapsible Demo Accounts Section */}
+            {/* Collapsible Demo Accounts Section (disabled in production builds) */}
+            {!import.meta.env.PROD && (
             <div className="pt-2 border-t border-border space-y-1.5">
               <button
                 type="button"
@@ -585,6 +586,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                 )}
               </AnimatePresence>
             </div>
+            )}
           </div>
         )}
 

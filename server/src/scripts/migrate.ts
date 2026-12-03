@@ -246,6 +246,11 @@ export async function runMigrations(): Promise<number> {
  * Applies seed data to the database.
  */
 export async function runSeed(): Promise<void> {
+  if (env.NODE_ENV === 'production' && !process.argv.includes('--allow-production')) {
+    throw new Error(
+      '[SAFETY GUARD VIOLATION] db:seed is prohibited in production unless --allow-production is explicitly passed.'
+    );
+  }
   const projectRootDir = path.resolve(__dirname, '../../../');
   const dbDir = path.resolve(__dirname, '../../../db');
   const seedPath = env.DB_SEED_PATH

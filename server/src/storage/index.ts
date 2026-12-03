@@ -28,9 +28,9 @@ export function getStorageAdapter(): StorageAdapter {
       break;
     case 'local':
     default:
-      if (env.NODE_ENV === 'production') {
-        throw new Error(
-          '[FATAL] Production code must never write to the local filesystem. Configure STORAGE_PROVIDER="blob" or STORAGE_PROVIDER="s3".'
+      if (env.NODE_ENV === 'production' && !process.env.UPLOAD_DIR && !process.env.UPLOADS_DIR) {
+        console.warn(
+          '[Storage Warning] Using local filesystem in production without UPLOAD_DIR pointing to a Railway volume; files will be lost on redeploy.'
         );
       }
       activeAdapter = new LocalStorageAdapter();
