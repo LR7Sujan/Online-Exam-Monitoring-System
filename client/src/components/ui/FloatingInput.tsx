@@ -28,7 +28,7 @@ export const FloatingInput = forwardRef<HTMLInputElement, FloatingInputProps>(
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           placeholder=" "
-          className={`peer w-full rounded-xl border border-border bg-surface-elevated/80 text-foreground text-sm font-sans px-3.5 pt-5 pb-2 outline-none transition-all duration-200 focus:border-brand/60 focus:ring-2 focus:ring-brand/20 ${
+          className={`peer w-full rounded-xl border border-border bg-surface text-foreground text-sm font-sans px-3.5 pt-5 pb-2 outline-none transition-all duration-200 focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50 disabled:cursor-not-allowed ${
             icon ? 'pl-10' : ''
           } ${rightElement ? 'pr-10' : ''} ${className}`}
           {...props}
@@ -40,7 +40,7 @@ export const FloatingInput = forwardRef<HTMLInputElement, FloatingInputProps>(
             icon ? 'left-10' : 'left-3.5'
           } ${
             isFloated
-              ? 'top-1.5 text-[10px] uppercase tracking-wider text-accent font-semibold dark:text-foreground'
+              ? 'top-1.5 text-[11px] text-accent font-medium dark:text-foreground'
               : 'top-3.5 text-xs text-muted-foreground'
           }`}
         >

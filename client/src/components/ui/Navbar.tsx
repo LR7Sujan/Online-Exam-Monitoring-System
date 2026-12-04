@@ -1,7 +1,8 @@
-import { LogOut, Radio, ShieldCheck, UserCheck } from 'lucide-react';
+import { LogOut, Radio, UserCheck } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { disconnectSocket } from '../../lib/socket';
 import { useAuthStore } from '../../store/authStore';
+import { Logo } from '../aurora/Logo';
 import { StatusBadge } from './StatusBadge';
 import { ThemeToggle } from './ThemeToggle';
 import { AccentPicker } from './AccentPicker';
@@ -32,21 +33,8 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-        <Link to={user ? '/home' : '/'} className="flex items-center gap-2.5 group">
-          <ShieldCheck className="h-6 w-6 text-accent" />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-bold tracking-tight text-foreground">
-                Proctor<span className="text-brand">IQ</span>
-              </span>
-              <span className="hidden rounded-full border border-border bg-surface-elevated px-2 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-block">
-                SQL-ENFORCED
-              </span>
-            </div>
-            <p className="hidden text-[11px] text-muted-foreground sm:block">
-              Autonomous Exam Integrity & Telemetry
-            </p>
-          </div>
+        <Link to={user ? '/home' : '/'} className="flex items-center">
+          <Logo variant="static" size="sm" subtitle="Exam Proctoring" />
         </Link>
 
         <nav className="flex items-center gap-2 sm:gap-4">

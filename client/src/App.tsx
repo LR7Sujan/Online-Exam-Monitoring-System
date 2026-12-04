@@ -21,6 +21,7 @@ const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage').th
 // Lazy-loaded Styleguide documentation routes
 const StyleguideLayout = lazy(() => import('./pages/styleguide/StyleguideLayout').then((m) => ({ default: m.StyleguideLayout })));
 const StyleguideOverview = lazy(() => import('./pages/styleguide/StyleguideOverview').then((m) => ({ default: m.StyleguideOverview })));
+import { AuroraProvider } from './components/aurora/AuroraBackground';
 const TokensSection = lazy(() => import('./pages/styleguide/sections/TokensSection').then((m) => ({ default: m.TokensSection })));
 const IndicatorsSection = lazy(() => import('./pages/styleguide/sections/IndicatorsSection').then((m) => ({ default: m.IndicatorsSection })));
 const BentoSection = lazy(() => import('./pages/styleguide/sections/BentoSection').then((m) => ({ default: m.BentoSection })));
@@ -33,6 +34,8 @@ const OverlaysSection = lazy(() => import('./pages/styleguide/sections/OverlaysS
 const ChartsSection = lazy(() => import('./pages/styleguide/sections/ChartsSection').then((m) => ({ default: m.ChartsSection })));
 const LoadingEmptySection = lazy(() => import('./pages/styleguide/sections/LoadingEmptySection').then((m) => ({ default: m.LoadingEmptySection })));
 const MotionSection = lazy(() => import('./pages/styleguide/sections/MotionSection').then((m) => ({ default: m.MotionSection })));
+const BackgroundSection = lazy(() => import('./pages/styleguide/sections/BackgroundSection').then((m) => ({ default: m.BackgroundSection })));
+const InputsSection = lazy(() => import('./pages/styleguide/sections/InputsSection').then((m) => ({ default: m.InputsSection })));
 
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
 const ExamDetailPage = lazy(() => import('./pages/admin/ExamDetailPage').then((m) => ({ default: m.ExamDetailPage })));
@@ -95,6 +98,7 @@ export function App() {
           <RealtimeProvider>
             <ToastProvider>
               <BrowserRouter>
+              <AuroraProvider>
               <Suspense fallback={<PageSkeleton />}>
                 <Routes>
                   {/* Public entry page & deep-link redirects */}
@@ -142,6 +146,11 @@ export function App() {
                       <Route path="loading-empty" element={<LoadingEmptySection />} />
                       <Route path="loading-empty-states" element={<LoadingEmptySection />} />
                       <Route path="motion" element={<MotionSection />} />
+                      <Route path="background" element={<BackgroundSection />} />
+                      <Route path="inputs" element={<InputsSection />} />
+                      <Route path="surfaces" element={<BentoSection />} />
+                      <Route path="data" element={<TablesSection />} />
+                      <Route path="feedback" element={<LoadingEmptySection />} />
                     </Route>
 
                     {/* Student routes */}
@@ -288,6 +297,7 @@ export function App() {
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
+              </AuroraProvider>
             </BrowserRouter>
           </ToastProvider>
         </RealtimeProvider>

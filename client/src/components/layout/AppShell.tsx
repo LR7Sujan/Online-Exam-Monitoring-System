@@ -3,7 +3,6 @@ import { NavLink, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Home,
-  Shield,
   Activity,
   ShieldAlert,
   FileText,
@@ -40,6 +39,7 @@ import { StudentMessages } from '../notifications/StudentMessages';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { AccentPicker } from '../ui/AccentPicker';
 import { CommandPalette } from './CommandPalette';
+import { Logo } from '../aurora/Logo';
 import { OverlayPanel } from '../ui/OverlayPanel';
 import { RouteErrorBoundary } from '../ui/RouteErrorBoundary';
 import { PageSkeleton } from '../ui/Skeleton';
@@ -415,9 +415,7 @@ export function AppShell() {
         : 'text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/40';
 
   return (
-    <div className="min-h-screen h-dvh flex bg-background text-foreground overflow-x-hidden relative">
-      {/* Aurora Ambient Blur Layer */}
-      <div className="aurora-backdrop" aria-hidden="true" />
+    <div className="min-h-screen h-dvh flex bg-transparent text-foreground overflow-x-hidden relative">
       {/* Dotted Grid Background */}
       <div className="fixed inset-0 bg-dotted-grid pointer-events-none z-0" aria-hidden="true" />
 
@@ -454,28 +452,12 @@ export function AppShell() {
             className={`flex items-center gap-3 group w-full overflow-hidden ${isCollapsed ? 'justify-center' : ''
               }`}
           >
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-accent-from/20 to-accent-to/20 border border-brand/40 flex items-center justify-center text-brand shadow-sm group-hover:scale-105 transition-transform shrink-0">
-              <Shield className="w-5 h-5 text-brand" />
-            </div>
-            {!isCollapsed && (
-              <motion.div
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -8 }}
-                transition={{ duration: 0.15 }}
-                className="flex flex-col whitespace-nowrap overflow-hidden"
-              >
-                <span className="font-bold tracking-tight text-base text-foreground flex items-center gap-1.5">
-                  Proctor<span className="text-brand">IQ</span>
-                  <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-brand/10 text-brand border border-brand/20">
-                    2.0
-                  </span>
-                </span>
-                <span className="text-[10px] uppercase font-mono tracking-widest text-muted-foreground">
-                  Surveillance Engine
-                </span>
-              </motion.div>
-            )}
+            <Logo
+              variant="static"
+              size="md"
+              showWordmark={!isCollapsed}
+              subtitle={!isCollapsed ? 'Exam Proctoring' : undefined}
+            />
           </NavLink>
         </div>
 
@@ -1166,14 +1148,7 @@ export function AppShell() {
             >
               <div className="space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <div className="flex items-center gap-2.5">
-                    <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-accent-from/20 to-accent-to/20 border border-brand/40 flex items-center justify-center text-brand">
-                      <Shield className="w-5 h-5 text-brand" />
-                    </div>
-                    <span className="font-bold text-base text-foreground">
-                      Proctor<span className="text-brand">IQ</span>
-                    </span>
-                  </div>
+                  <Logo variant="static" size="sm" />
                   <button
                     onClick={() => setMobileMenuOpen(false)}
                     className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg focus:outline-none focus:ring-2 focus:ring-brand"

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import { Logo } from '../aurora/Logo';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { AccentPicker } from '../ui/AccentPicker';
 
@@ -10,7 +10,7 @@ export interface AuthLayoutProps {
 
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <div className="relative min-h-screen lg:h-screen lg:overflow-hidden bg-background text-foreground flex flex-col justify-between overflow-x-hidden selection:bg-brand/20">
+    <div className="relative min-h-screen lg:h-screen lg:overflow-hidden bg-transparent text-foreground flex flex-col justify-between overflow-x-hidden selection:bg-brand/20">
       {/* Theme & Accent Toggles in Top Right */}
       <div className="absolute top-4 right-4 sm:top-5 sm:right-6 lg:top-6 lg:right-8 z-30 flex items-center gap-2">
         <AccentPicker variant="popover" placement="bottom-end" />
@@ -23,11 +23,8 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           {/* Left Column: Brand, Headline, Description, Core Guarantees */}
           <div className="lg:col-span-7 xl:col-span-7 flex flex-col justify-center space-y-4 max-w-xl mx-auto lg:mx-0">
             <div>
-              <Link to="/" className="inline-flex items-center gap-2.5">
-                <ShieldCheck className="h-6 w-6 text-accent" />
-                <span className="text-xl font-bold tracking-tight text-foreground">
-                  Proctor<span className="text-accent">IQ</span>
-                </span>
+              <Link to="/" className="inline-flex items-center">
+                <Logo variant="animated" size="md" />
               </Link>
             </div>
 

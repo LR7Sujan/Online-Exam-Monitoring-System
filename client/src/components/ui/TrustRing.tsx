@@ -252,7 +252,7 @@ export function TrustRing({
             cy={dotY}
             r={5}
             fill={primaryColor}
-            stroke="#ffffff"
+            stroke="var(--surface)"
             strokeWidth={1.5}
             initial={false}
             animate={{

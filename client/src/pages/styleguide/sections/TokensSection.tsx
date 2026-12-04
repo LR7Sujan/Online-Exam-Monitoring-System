@@ -17,6 +17,8 @@ export function TokensSection() {
   const { accent, setAccent, resolvedTheme } = useTheme();
 
   const toc = [
+    { id: 'theme-palettes', label: 'Dual-Theme Palettes' },
+    { id: 'typography-scale', label: 'Typography Scale' },
     { id: 'accent-switcher', label: 'Interactive Accent System' },
     { id: 'accent-tokens', label: 'Accent Tokens' },
     { id: 'semantic-separation', label: 'Status Color Separation' },
@@ -25,6 +27,97 @@ export function TokensSection() {
 
   return (
     <SectionDocPage slug="tokens" toc={toc}>
+      {/* 0A. Dual-Theme Palettes: Midnight Aurora & Crystal Aurora */}
+      <ComponentPreview
+        id="theme-palettes"
+        title="Aurora OS Dual-Theme Palettes"
+        description="Midnight Aurora (dark) and Crystal Aurora (light) CSS variables applied before first paint without flash."
+        badge={resolvedTheme === 'dark' ? 'Midnight Aurora' : 'Crystal Aurora'}
+        code={`:root { /* Crystal Aurora */ --background: #F5F7FA; --surface: #FFFFFF; --surface-2: #EDF2F7; --primary: #4F46E5; --accent: #2563EB; --border: #DCE3EB; }
+.dark { /* Midnight Aurora */ --background: #050810; --surface: #0B1220; --surface-2: #111827; --primary: #2563EB; --border: #1E293B; }`}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+          <div className="p-4 rounded-2xl border border-border bg-[#050810] text-[#F8FAFC] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold">Midnight Aurora (Dark)</span>
+              <span className="text-[11px] font-mono text-[#94A3B8]">.dark</span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-[10px] font-mono">
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#050810] border border-[#1E293B]" />
+                <div className="text-[#94A3B8]">#050810</div>
+              </div>
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#0B1220] border border-[#1E293B]" />
+                <div className="text-[#94A3B8]">#0B1220</div>
+              </div>
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#111827] border border-[#1E293B]" />
+                <div className="text-[#94A3B8]">#111827</div>
+              </div>
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#2563EB]" />
+                <div className="text-[#94A3B8]">#2563EB</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl border border-[#DCE3EB] bg-[#F5F7FA] text-[#0F172A] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold">Crystal Aurora (Light)</span>
+              <span className="text-[11px] font-mono text-[#475569]">:root</span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-[10px] font-mono">
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#F5F7FA] border border-[#DCE3EB]" />
+                <div className="text-[#475569]">#F5F7FA</div>
+              </div>
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#FFFFFF] border border-[#DCE3EB]" />
+                <div className="text-[#475569]">#FFFFFF</div>
+              </div>
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#EDF2F7] border border-[#DCE3EB]" />
+                <div className="text-[#475569]">#EDF2F7</div>
+              </div>
+              <div className="space-y-1">
+                <div className="h-8 rounded-lg bg-[#4F46E5]" />
+                <div className="text-[#475569]">#4F46E5</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ComponentPreview>
+
+      {/* 0B. Typography Scale */}
+      <ComponentPreview
+        id="typography-scale"
+        title="Typography Scale"
+        description="Geist for UI headings and body text; JetBrains Mono strictly for IDs, timestamps, scores, and code."
+        badge="Geist + JetBrains Mono"
+        code={`font-sans: 'Geist', 'Inter', system-ui, sans-serif;
+font-mono: 'JetBrains Mono', ui-monospace, monospace;`}
+      >
+        <div className="w-full divide-y divide-border rounded-xl border border-border bg-surface">
+          <div className="p-3.5 flex items-baseline justify-between gap-4">
+            <span className="text-3xl font-bold tracking-tight text-foreground">Heading 1</span>
+            <span className="font-mono text-xs text-muted-foreground">36px / 700 / Geist</span>
+          </div>
+          <div className="p-3.5 flex items-baseline justify-between gap-4">
+            <span className="text-2xl font-bold tracking-tight text-foreground">Heading 2</span>
+            <span className="font-mono text-xs text-muted-foreground">24px / 700 / Geist</span>
+          </div>
+          <div className="p-3.5 flex items-baseline justify-between gap-4">
+            <span className="text-sm text-foreground">Body copy for exam instructions and audit descriptions.</span>
+            <span className="font-mono text-xs text-muted-foreground">14px / 400 / Geist</span>
+          </div>
+          <div className="p-3.5 flex items-baseline justify-between gap-4">
+            <span className="font-mono text-sm font-semibold text-foreground tabular-nums">SES-1042 · 00:42:18 · 85/100</span>
+            <span className="font-mono text-xs text-muted-foreground">JetBrains Mono (IDs/Scores)</span>
+          </div>
+        </div>
+      </ComponentPreview>
+
       {/* 1. Interactive Accent Switcher */}
       <ComponentPreview
         id="accent-switcher"
@@ -84,7 +177,7 @@ setAccent('emerald'); // updates <html data-accent="emerald">`}
       <ComponentPreview
         id="accent-tokens"
         title="Active Accent Design Tokens"
-        description="Dynamic brand tokens derived from the current accent. Contrast calibrated for both dark and cream light surfaces."
+        description="Dynamic brand tokens derived from the current accent. Contrast calibrated for both Midnight Aurora (dark) and Crystal Aurora (light)."
         badge="CSS Variables"
         code={`/* Current Active Tokens (Resolved for ${resolvedTheme}) */
 --accent-from: var(--accent-from);

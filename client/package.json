@@ -16,6 +16,9 @@
   "dependencies": {
     "@mediapipe/face_detection": "^0.4.1646425229",
     "@mediapipe/tasks-vision": "^1.2.3",
+    "@paper-design/shaders-react": "^0.0.84",
+    "@react-three/fiber": "^8.18.0",
+    "@shadergradient/react": "^2.4.20",
     "@tanstack/react-query": "^5.62.16",
     "axios": "^1.21.1",
     "cmdk": "^1.1.1",
@@ -28,6 +31,7 @@
     "react-router-dom": "^7.1.1",
     "recharts": "^2.15.0",
     "sonner": "^2.0.8",
+    "three": "^0.168.0",
     "zustand": "^5.0.2"
   },
   "devDependencies": {
@@ -36,6 +40,7 @@
     "@playwright/test": "^1.65.0",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
+    "@types/three": "^0.168.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.17.0",

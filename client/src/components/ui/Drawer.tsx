@@ -178,7 +178,7 @@ export function Drawer({
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 32, stiffness: 350 }}
-              className={`w-screen ${sizeClasses[size]} border-l border-border bg-surface dark:bg-[#0c0d14] text-foreground shadow-2xl flex flex-col outline-none z-10 ${className}`}
+              className={`w-screen ${sizeClasses[size]} border-l border-border bg-surface text-foreground shadow-2xl flex flex-col outline-none z-10 ${className}`}
             >
               {/* Header */}
               {header ? (

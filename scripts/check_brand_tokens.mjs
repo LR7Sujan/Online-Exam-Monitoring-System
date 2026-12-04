@@ -9,6 +9,7 @@ const rootDir = path.resolve(__dirname, '..');
 const clientSrc = path.join(rootDir, 'client', 'src');
 
 const ALLOWED_FILES = new Set([
+  path.normalize(path.join(clientSrc, 'index.css')),
   path.normalize(path.join(clientSrc, 'styles', 'accents.css')),
   path.normalize(path.join(clientSrc, 'pages', 'styleguide', 'sections', 'TokensSection.tsx')),
   path.normalize(path.join(clientSrc, 'components', 'ui', 'AccentPicker.tsx')),
@@ -18,11 +19,16 @@ const FORBIDDEN_PATTERNS = [
   { regex: /#6366[Ff]1/g, name: 'Indigo brand hex #6366F1' },
   { regex: /#8[Bb]5[Cc][Ff]6/g, name: 'Violet brand hex #8B5CF6' },
   { regex: /#[Dd]946[Ee][Ff]/g, name: 'Fuchsia brand hex #D946EF' },
+  { regex: /\bborder-white(?:\/\d+)?\b/g, name: 'border-white (use border-border or border-strong)' },
   { regex: /\b(?:text|bg|border|from|via|to|ring|shadow)-indigo-\d+\b/g, name: 'Tailwind indigo utility' },
   { regex: /\b(?:text|bg|border|from|via|to|ring|shadow)-violet-\d+\b/g, name: 'Tailwind violet utility' },
   { regex: /\b(?:text|bg|border|from|via|to|ring|shadow)-fuchsia-\d+\b/g, name: 'Tailwind fuchsia utility' },
   { regex: /\b(?:text|bg|border|from|via|to|ring|shadow)-purple-\d+\b/g, name: 'Tailwind purple utility' },
 ];
+
+const STRICT_HEX = process.argv.includes('--strict');
+const RAW_HEX_REGEX = /(?:bg|text|border|ring|from|via|to)-\[#[0-9a-fA-F]{3,8}\]/g;
+const rawHexWarnings = [];
 
 const violations = [];
 
@@ -54,12 +60,27 @@ function scanDir(dir) {
             });
           }
         }
+        RAW_HEX_REGEX.lastIndex = 0;
+        if (RAW_HEX_REGEX.test(line)) {
+          const item = {
+            file: path.relative(rootDir, fullPath),
+            lineNum: i + 1,
+            rule: 'Raw hex in Tailwind class',
+            snippet: line.trim(),
+          };
+          if (STRICT_HEX) violations.push(item);
+          else rawHexWarnings.push(item);
+        }
       }
     }
   }
 }
 
 scanDir(clientSrc);
+
+if (rawHexWarnings.length > 0) {
+  console.warn(`\n⚠️  ${rawHexWarnings.length} legacy raw-hex Tailwind arbitrary class(es) remaining (pass --strict to fail).`);
+}
 
 if (violations.length > 0) {
   console.error('\n❌ BRAND TOKEN VIOLATIONS FOUND:');

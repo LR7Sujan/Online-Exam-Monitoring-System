@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { NeonButton } from './NeonButton';
+import { Logo } from '../aurora/Logo';
 
 interface Props {
   children: ReactNode;
@@ -37,7 +38,10 @@ export class RouteErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-[50vh] flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-2xl border border-rose-500/30 bg-surface dark:bg-[#12131d] p-6 shadow-2xl text-center space-y-4">
+          <div className="max-w-md w-full rounded-2xl border border-danger/30 bg-surface p-6 shadow-2xl text-center space-y-4">
+            <div className="flex justify-center">
+              <Logo variant="static" size="sm" />
+            </div>
             <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center mx-auto text-rose-500">
               <AlertTriangle className="w-6 h-6" />
             </div>

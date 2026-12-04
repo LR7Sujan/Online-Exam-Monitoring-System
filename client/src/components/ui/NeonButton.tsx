@@ -40,7 +40,7 @@ const variantStyles: Record<NeonButtonVariant, string> = {
   danger:
     'bg-rose-600 hover:bg-rose-500 text-white font-medium border border-rose-500/30',
   success:
-    'bg-emerald-600 hover:bg-emerald-500 text-white font-medium border border-emerald-500/30',
+    'bg-emerald-700 hover:bg-emerald-600 text-white font-medium border border-emerald-600/30',
   outline:
     'bg-transparent hover:bg-muted text-foreground border border-border font-medium',
   ghost:

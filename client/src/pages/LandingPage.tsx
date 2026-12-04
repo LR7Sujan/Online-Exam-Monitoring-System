@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/authStore';
 import { SeverityBadge } from '../components/ui/SeverityBadge';
 import { MockDashboardCard } from '../components/landing/MockDashboardCard';
 import { FeatureBento } from '../components/landing/FeatureBento';
+import { Logo } from '../components/aurora/Logo';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const VIOLATION_MATRIX = [
@@ -56,9 +57,12 @@ export function LandingPage() {
       {/* 1. HERO SECTION */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 space-y-5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border border-border bg-surface-elevated text-muted-foreground">
-            <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            <span>Database-enforced exam proctoring</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <Logo variant="animated" size="md" showWordmark={false} />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border border-border bg-surface-elevated text-muted-foreground">
+              <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              <span>Database-enforced exam proctoring</span>
+            </div>
           </div>
 
           <div className="space-y-3">

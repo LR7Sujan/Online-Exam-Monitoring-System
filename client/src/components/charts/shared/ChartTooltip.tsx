@@ -95,7 +95,7 @@ export function ChartTooltip({
   return (
     <div
       role="tooltip"
-      className={`rounded-[12px] border border-border bg-surface dark:bg-[#111114] p-3 text-[13px] font-sans antialiased text-foreground shadow-layered-md select-none transition-shadow ${className}`}
+      className={`rounded-[12px] border border-border bg-surface p-3 text-[13px] font-sans antialiased text-foreground shadow-layered-md select-none transition-shadow ${className}`}
       style={{
         backgroundColor: 'var(--surface)',
         minWidth: '148px',

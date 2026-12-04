@@ -89,10 +89,10 @@ export function useChartTheme(): ChartTheme {
   const isDark = resolvedTheme === 'dark';
 
   return useMemo<ChartTheme>(() => {
-    // Theme-aware tokens: cream palette for light mode (>=4.5:1 contrast)
-    const axisText = isDark ? '#A1A1AA' : '#6A6152';
-    const gridlines = isDark ? '#27272A' : '#DDD3BE';
-    const axisLines = isDark ? '#27272A' : '#DDD3BE';
+    // Theme-aware tokens: Midnight Aurora (dark) & Crystal Aurora (light)
+    const axisText = isDark ? 'rgb(148, 163, 184)' : 'rgb(71, 85, 105)';
+    const gridlines = isDark ? 'rgb(30, 41, 59)' : 'rgb(220, 227, 235)';
+    const axisLines = isDark ? 'rgb(30, 41, 59)' : 'rgb(220, 227, 235)';
     const cursorColor = isDark ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'color-mix(in srgb, var(--accent) 8%, transparent)';
 
     const seriesColors: ChartSeriesColors = {

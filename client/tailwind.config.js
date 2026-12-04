@@ -68,6 +68,7 @@ export default {
         // Aurora Bento CSS-Variable Tokens (Dual-Theme)
         background: 'var(--background)',
         foreground: 'var(--foreground)',
+        primary: 'var(--primary)',
         text: 'var(--foreground)',
         surface: {
           DEFAULT: 'var(--surface)',
@@ -156,7 +157,7 @@ export default {
       },
       fontFamily: {
         sans: ['Geist', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['Geist Mono', 'JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       zIndex: {
         '0': '0',
@@ -174,11 +175,10 @@ export default {
         'bento-lg': '24px',
       },
       boxShadow: {
-        // Bento Layered Shadows (warm and soft)
-        'bento-sm': '0 1px 2px 0 rgba(60, 45, 20, 0.05)',
-        bento: '0 1px 3px 0 rgba(60, 45, 20, 0.05), 0 8px 24px -4px rgba(60, 45, 20, 0.08)',
-        'bento-xl': '0 20px 40px -8px rgba(60, 45, 20, 0.16)',
-        'bento-card': '0 0 0 1px var(--border), 0 2px 8px -2px rgba(60, 45, 20, 0.08)',
+        'bento-sm': 'var(--shadow-sm)',
+        bento: 'var(--shadow-md)',
+        'bento-xl': 'var(--shadow-lg)',
+        'bento-card': '0 0 0 1px var(--border), var(--shadow-sm)',
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',

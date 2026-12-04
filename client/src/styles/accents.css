@@ -1,52 +1,46 @@
 /**
  * ============================================================================
- * ProctorIQ Global Accent Token System
+ * ProctorIQ Aurora OS Global Accent Token System
  * ============================================================================
  * Accents: indigo (default), cyan, emerald, amber, rose
  * Selected via `data-accent="<name>"` on the <html> root element.
  *
  * Guaranteed Properties:
  * 1. Semantic decoupling: safe, caution, danger, info never follow the accent.
- * 2. WCAG AA Contrast: light-theme values are darker to exceed 4.5:1 on cream
- *    surface (#FBF8F0) and background (#F4EFE4).
- * 3. --accent-foreground is calibrated per accent (e.g. dark text for amber).
+ * 2. WCAG AA Contrast: calibrated for Crystal Aurora (#FFFFFF / #F5F7FA) and
+ *    Midnight Aurora (#0B1220 / #050810).
+ * 3. --accent-foreground is calibrated per accent.
  * ============================================================================
  */
 
-/* ----------------------------------------------------------------------------
- * 1. DEFAULT ACCENT (INDIGO) — FALLBACK WHEN NO data-accent SPECIFIED
- * ---------------------------------------------------------------------------- */
-
-/* Cream Light Theme Default (Indigo) */
+/* 1. DEFAULT ACCENT (INDIGO) */
 :root {
-  --accent-from: #4338CA;
-  --accent-via: #6D28D9;
-  --accent-to: #A21CAF;
-  --accent: #4338CA;
+  --accent-from: #4F46E5;
+  --accent-via: #2563EB;
+  --accent-to: #06B6D4;
+  --accent: #1D4ED8;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(67, 56, 202, 0.10);
-  --accent-border: rgba(67, 56, 202, 0.25);
-  --ring: #4338CA;
-  --accent-glow: rgba(67, 56, 202, 0.25);
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-border: rgba(37, 99, 235, 0.25);
+  --ring: #4F46E5;
+  --accent-glow: rgba(37, 99, 235, 0.18);
 
-  /* Aliases for legacy brand tokens */
   --brand: var(--accent);
   --brand-text: var(--accent);
   --brand-bg: var(--accent);
   --brand-border: var(--accent-border);
 }
 
-/* Dark Theme Default (Indigo) */
 .dark {
-  --accent-from: #6366F1;
-  --accent-via: #8B5CF6;
-  --accent-to: #D946EF;
+  --accent-from: #2563EB;
+  --accent-via: #6366F1;
+  --accent-to: #06B6D4;
   --accent: #818CF8;
-  --accent-foreground: #09090B;
-  --accent-soft: rgba(99, 102, 241, 0.15);
+  --accent-foreground: #050810;
+  --accent-soft: rgba(99, 102, 241, 0.16);
   --accent-border: rgba(99, 102, 241, 0.35);
-  --ring: #818CF8;
-  --accent-glow: rgba(99, 102, 241, 0.35);
+  --ring: #6366F1;
+  --accent-glow: rgba(99, 102, 241, 0.25);
 
   --brand: var(--accent);
   --brand-text: var(--accent);
@@ -54,208 +48,134 @@
   --brand-border: var(--accent-border);
 }
 
-/* ----------------------------------------------------------------------------
- * 2. CREAM LIGHT THEME ACCENT TOKENS
- * Applied when <html> does NOT have .dark class
- * ---------------------------------------------------------------------------- */
-
-/* Indigo (Light) */
+/* 2. CRYSTAL AURORA (LIGHT) ACCENT TOKENS */
 html:not(.dark)[data-accent="indigo"] {
-  --accent-from: #4338CA;
-  --accent-via: #6D28D9;
-  --accent-to: #A21CAF;
-  --accent: #4338CA;
+  --primary: #4F46E5;
+  --accent-from: #4F46E5;
+  --accent-via: #2563EB;
+  --accent-to: #0284C7;
+  --accent: #1D4ED8;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(67, 56, 202, 0.10);
-  --accent-border: rgba(67, 56, 202, 0.25);
-  --ring: #4338CA;
-  --accent-glow: rgba(67, 56, 202, 0.25);
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-border: rgba(37, 99, 235, 0.25);
+  --ring: #4F46E5;
+  --accent-glow: rgba(37, 99, 235, 0.18);
 }
 
-/* Cyan (Light) - Sky-800 (#075985) ensures >= 7.4:1 contrast on cream */
 html:not(.dark)[data-accent="cyan"] {
+  --primary: #0E7490;
   --accent-from: #0E7490;
-  --accent-via: #075985;
-  --accent-to: #1D4ED8;
-  --accent: #075985;
+  --accent-via: #0284C7;
+  --accent-to: #2563EB;
+  --accent: #0E7490;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(7, 89, 133, 0.10);
-  --accent-border: rgba(7, 89, 133, 0.25);
-  --ring: #075985;
-  --accent-glow: rgba(7, 89, 133, 0.25);
+  --accent-soft: rgba(14, 116, 144, 0.10);
+  --accent-border: rgba(14, 116, 144, 0.25);
+  --ring: #0E7490;
+  --accent-glow: rgba(14, 116, 144, 0.18);
 }
 
-/* Emerald (Light) - Emerald-800 (#065F46) ensures >= 6.3:1 contrast on cream */
 html:not(.dark)[data-accent="emerald"] {
-  --accent-from: #065F46;
-  --accent-via: #0F766E;
-  --accent-to: #15803D;
-  --accent: #065F46;
+  --primary: #047857;
+  --accent-from: #047857;
+  --accent-via: #0D9488;
+  --accent-to: #059669;
+  --accent: #047857;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(6, 95, 70, 0.10);
-  --accent-border: rgba(6, 95, 70, 0.25);
-  --ring: #065F46;
-  --accent-glow: rgba(6, 95, 70, 0.25);
+  --accent-soft: rgba(4, 120, 87, 0.10);
+  --accent-border: rgba(4, 120, 87, 0.25);
+  --ring: #047857;
+  --accent-glow: rgba(4, 120, 87, 0.18);
 }
 
-/* Amber (Light) - Amber-800 (#92400E) ensures 5.47:1 contrast on cream and button */
 html:not(.dark)[data-accent="amber"] {
-  --accent-from: #9A3412;
-  --accent-via: #C2410C;
-  --accent-to: #B45309;
-  --accent: #92400E;
+  --primary: #B45309;
+  --accent-from: #B45309;
+  --accent-via: #D97706;
+  --accent-to: #92400E;
+  --accent: #B45309;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(146, 64, 14, 0.10);
-  --accent-border: rgba(146, 64, 14, 0.28);
-  --ring: #92400E;
-  --accent-glow: rgba(146, 64, 14, 0.25);
+  --accent-soft: rgba(180, 83, 9, 0.10);
+  --accent-border: rgba(180, 83, 9, 0.28);
+  --ring: #B45309;
+  --accent-glow: rgba(180, 83, 9, 0.18);
 }
 
-/* Rose (Light) - Rose-800 (#9F1239) ensures >= 7.6:1 contrast on cream */
 html:not(.dark)[data-accent="rose"] {
-  --accent-from: #9F1239;
-  --accent-via: #BE185D;
-  --accent-to: #9A3412;
-  --accent: #9F1239;
+  --primary: #BE123C;
+  --accent-from: #BE123C;
+  --accent-via: #E11D48;
+  --accent-to: #9F1239;
+  --accent: #BE123C;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(159, 18, 57, 0.10);
-  --accent-border: rgba(159, 18, 57, 0.25);
-  --ring: #9F1239;
-  --accent-glow: rgba(159, 18, 57, 0.25);
+  --accent-soft: rgba(190, 18, 60, 0.10);
+  --accent-border: rgba(190, 18, 60, 0.25);
+  --ring: #BE123C;
+  --accent-glow: rgba(190, 18, 60, 0.18);
 }
 
-/* ----------------------------------------------------------------------------
- * 3. DARK THEME ACCENT TOKENS
- * Applied when <html> HAS .dark class
- * ---------------------------------------------------------------------------- */
-
-/* Indigo (Dark) */
+/* 3. MIDNIGHT AURORA (DARK) ACCENT TOKENS */
 html.dark[data-accent="indigo"] {
-  --accent-from: #6366F1;
-  --accent-via: #8B5CF6;
-  --accent-to: #D946EF;
+  --primary: #2563EB;
+  --accent-from: #2563EB;
+  --accent-via: #6366F1;
+  --accent-to: #06B6D4;
   --accent: #818CF8;
-  --accent-foreground: #09090B;
-  --accent-soft: rgba(99, 102, 241, 0.15);
+  --accent-foreground: #050810;
+  --accent-soft: rgba(99, 102, 241, 0.16);
   --accent-border: rgba(99, 102, 241, 0.35);
-  --ring: #818CF8;
-  --accent-glow: rgba(99, 102, 241, 0.35);
+  --ring: #6366F1;
+  --accent-glow: rgba(99, 102, 241, 0.25);
 }
 
-/* Cyan (Dark) - Uses dark text #09090B on buttons for >= 8.6:1 contrast */
 html.dark[data-accent="cyan"] {
+  --primary: #06B6D4;
   --accent-from: #06B6D4;
   --accent-via: #0EA5E9;
-  --accent-to: #3B82F6;
-  --accent: #38BDF8;
-  --accent-foreground: #09090B;
-  --accent-soft: rgba(14, 165, 233, 0.15);
-  --accent-border: rgba(14, 165, 233, 0.35);
-  --ring: #38BDF8;
-  --accent-glow: rgba(14, 165, 233, 0.35);
+  --accent-to: #2563EB;
+  --accent: #06B6D4;
+  --accent-foreground: #050810;
+  --accent-soft: rgba(6, 182, 212, 0.16);
+  --accent-border: rgba(6, 182, 212, 0.35);
+  --ring: #06B6D4;
+  --accent-glow: rgba(6, 182, 212, 0.25);
 }
 
-/* Emerald (Dark) - Uses dark text #09090B on buttons for >= 9.2:1 contrast */
 html.dark[data-accent="emerald"] {
+  --primary: #10B981;
   --accent-from: #10B981;
   --accent-via: #14B8A6;
-  --accent-to: #22C55E;
+  --accent-to: #06B6D4;
   --accent: #34D399;
-  --accent-foreground: #09090B;
-  --accent-soft: rgba(16, 185, 129, 0.15);
-  --accent-border: rgba(16, 185, 129, 0.35);
+  --accent-foreground: #050810;
+  --accent-soft: rgba(52, 211, 153, 0.16);
+  --accent-border: rgba(52, 211, 153, 0.35);
   --ring: #34D399;
-  --accent-glow: rgba(16, 185, 129, 0.35);
+  --accent-glow: rgba(52, 211, 153, 0.25);
 }
 
-/* Amber (Dark) - Uses dark text #18181B on buttons for >= 9.4:1 contrast */
 html.dark[data-accent="amber"] {
+  --primary: #F59E0B;
   --accent-from: #F59E0B;
-  --accent-via: #F97316;
-  --accent-to: #EAB308;
+  --accent-via: #FBBF24;
+  --accent-to: #D97706;
   --accent: #FBBF24;
-  --accent-foreground: #18181B;
-  --accent-soft: rgba(245, 158, 11, 0.15);
-  --accent-border: rgba(245, 158, 11, 0.35);
+  --accent-foreground: #050810;
+  --accent-soft: rgba(251, 191, 36, 0.16);
+  --accent-border: rgba(251, 191, 36, 0.35);
   --ring: #FBBF24;
-  --accent-glow: rgba(245, 158, 11, 0.35);
+  --accent-glow: rgba(251, 191, 36, 0.25);
 }
 
-/* Rose (Dark) */
 html.dark[data-accent="rose"] {
+  --primary: #F43F5E;
   --accent-from: #F43F5E;
-  --accent-via: #EC4899;
-  --accent-to: #F97316;
+  --accent-via: #FB7185;
+  --accent-to: #E11D48;
   --accent: #FB7185;
-  --accent-foreground: #09090B;
-  --accent-soft: rgba(244, 63, 94, 0.15);
-  --accent-border: rgba(244, 63, 94, 0.35);
+  --accent-foreground: #050810;
+  --accent-soft: rgba(251, 113, 133, 0.16);
+  --accent-border: rgba(251, 113, 133, 0.35);
   --ring: #FB7185;
-  --accent-glow: rgba(244, 63, 94, 0.35);
+  --accent-glow: rgba(251, 113, 133, 0.25);
 }
-
-/* ----------------------------------------------------------------------------
- * 4. SYSTEM & INTERACTION HOOKS
- * ---------------------------------------------------------------------------- */
-
-/* Native inputs (radio, checkbox, range) follow the accent */
-* {
-  accent-color: var(--accent);
-}
-
-/* Selection highlight uses soft accent tint and accent text */
-::selection {
-  background-color: var(--accent-soft);
-  color: var(--accent);
-}
-
-/* Global focus ring */
-:focus-visible {
-  outline: 2px solid var(--ring) !important;
-  outline-offset: 2px !important;
-}
-
-/* Scrollbar hover */
-::-webkit-scrollbar-thumb:hover {
-  background: var(--ring);
-}
-
-/* ----------------------------------------------------------------------------
- * 5. SWATCH GRADIENT DEFINITIONS (for AccentPicker and previews)
- * ---------------------------------------------------------------------------- */
-.accent-swatch-indigo {
-  background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 50%, #D946EF 100%);
-}
-
-.accent-swatch-cyan {
-  background: linear-gradient(135deg, #06B6D4 0%, #0EA5E9 50%, #3B82F6 100%);
-}
-
-.accent-swatch-emerald {
-  background: linear-gradient(135deg, #10B981 0%, #14B8A6 50%, #22C55E 100%);
-}
-
-.accent-swatch-amber {
-  background: linear-gradient(135deg, #F59E0B 0%, #F97316 50%, #EAB308 100%);
-}
-
-.accent-swatch-rose {
-  background: linear-gradient(135deg, #F43F5E 0%, #EC4899 50%, #F97316 100%);
-}
-
-/* ----------------------------------------------------------------------------
- * 6. ACCENT TRANSITION HOOKS (250ms duration, prefers-reduced-motion safe)
- * ---------------------------------------------------------------------------- */
-@media (prefers-reduced-motion: no-preference) {
-  html.accent-transition,
-  html.accent-transition *,
-  html.accent-transition *::before,
-  html.accent-transition *::after {
-    transition: background-color 250ms ease,
-                border-color 250ms ease,
-                color 250ms ease,
-                box-shadow 250ms ease,
-                outline-color 250ms ease !important;
-  }
-}
-

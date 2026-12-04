@@ -181,7 +181,7 @@ export function Modal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 16 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className={`relative w-full ${sizeClasses[size]} max-h-[92dvh] sm:max-h-[calc(100dvh-2rem)] rounded-t-3xl sm:rounded-2xl border border-border bg-surface dark:bg-[#111114] text-foreground shadow-2xl flex flex-col z-10 overflow-hidden outline-none ${className}`}
+            className={`relative w-full ${sizeClasses[size]} max-h-[92dvh] sm:max-h-[calc(100dvh-2rem)] rounded-t-3xl sm:rounded-2xl border border-border bg-surface text-foreground shadow-2xl flex flex-col z-10 overflow-hidden outline-none ${className}`}
           >
             {/* Header */}
             {header ? (

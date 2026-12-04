@@ -21,3 +21,5 @@ export * from './AvatarStack';
 export * from './ThemeToggle';
 export * from './OverlayPanel';
 export * from './ParticleBurst';
+export * from './FloatingInput';
+export * from './GlassPrimitives';
