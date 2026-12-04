@@ -1,13 +1,21 @@
+import { useState } from 'react';
 import {
   ArrowRight,
   ChevronRight,
+  ShieldCheck,
+  Radio,
+  GraduationCap,
+  Lock,
+  Database,
+  Eye,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { SeverityBadge } from '../components/ui/SeverityBadge';
 import { MockDashboardCard } from '../components/landing/MockDashboardCard';
-import { FeatureBento } from '../components/landing/FeatureBento';
 import { Logo } from '../components/aurora/Logo';
+import { SecurityShield3D } from '../components/aurora/SecurityShield3D';
+import { HeroFocusEntrance, MagneticButton } from '../components/aurora/MotionPrimitives';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const VIOLATION_MATRIX = [
@@ -22,28 +30,98 @@ const VIOLATION_MATRIX = [
 const STEPS = [
   {
     step: '01',
-    title: 'Set up the exam',
-    desc: 'Admins configure questions, time limits, penalty points, and minimum trust scores.',
+    title: 'Configure the exam and rules',
+    desc: 'Admins define questions, time limits, violation weights, and the minimum passing trust score.',
     tag: 'Admin Console',
   },
   {
     step: '02',
-    title: 'Monitor the session',
-    desc: 'Students take the exam in fullscreen while in-browser detection watches camera presence, audio, and focus.',
+    title: 'Monitor the active session',
+    desc: 'Candidates complete the exam in fullscreen while in-browser detectors track camera presence, speech, and focus.',
     tag: 'Live Monitor',
   },
   {
     step: '03',
-    title: 'Enforce and audit results',
-    desc: 'MySQL triggers deduct penalty points, terminate breached sessions, and lock the audit log.',
+    title: 'Enforce penalties and lock the audit log',
+    desc: 'MySQL triggers deduct penalty points, terminate breached sessions, and preserve an append-only audit trail.',
     tag: 'MySQL Triggers',
   },
 ];
 
+type RoleKey = 'ADMIN' | 'PROCTOR' | 'STUDENT';
+
+const ROLE_VIEWS: Record<
+  RoleKey,
+  {
+    label: string;
+    route: string;
+    icon: typeof ShieldCheck;
+    summary: string;
+    capabilities: string[];
+    sampleTitle: string;
+    sampleRows: { label: string; value: string }[];
+  }
+> = {
+  ADMIN: {
+    label: 'Admin',
+    route: '/admin',
+    icon: ShieldCheck,
+    summary: 'Manage exam catalogs, penalty weights, candidate audits, and system telemetry.',
+    capabilities: [
+      'Publish exams, shuffle question banks, and set trust thresholds',
+      'Inspect cross-session violation heatmaps and scorecards',
+      'Run controlled load simulations without touching seed records',
+    ],
+    sampleTitle: 'Mission Overview · Sample data',
+    sampleRows: [
+      { label: 'Active penalty profile', value: 'Default (6 rules)' },
+      { label: 'Auto-terminate threshold', value: 'Trust < 40 pts' },
+      { label: 'Grading lock', value: 'SELECT ... FOR UPDATE' },
+    ],
+  },
+  PROCTOR: {
+    label: 'Proctor',
+    route: '/proctor',
+    icon: Radio,
+    summary: 'Watch live candidate feeds, inspect captured evidence, and resolve flagged alerts.',
+    capabilities: [
+      'Filter active sessions by trust score, status, or violation count',
+      'Review webcam snapshots and dismiss false alarms with point restoration',
+      'Grant extra time or force-terminate compromised sessions',
+    ],
+    sampleTitle: 'Live Monitor · Sample data',
+    sampleRows: [
+      { label: 'Telemetry stream', value: 'Connected · Realtime' },
+      { label: 'Evidence review', value: 'Timestamped snapshots' },
+      { label: 'False alarm handling', value: 'Restores deducted pts' },
+    ],
+  },
+  STUDENT: {
+    label: 'Student',
+    route: '/student',
+    icon: GraduationCap,
+    summary: 'Launch scheduled exams in a distraction-free kiosk and review final scorecards.',
+    capabilities: [
+      'Clear pre-flight camera, microphone, and fullscreen readiness checks',
+      'Auto-saved answers with heartbeat sync and countdown timer',
+      'Post-exam scorecard showing grade, trust score, and logged events',
+    ],
+    sampleTitle: 'Candidate Portal · Sample data',
+    sampleRows: [
+      { label: 'Kiosk mode', value: 'Fullscreen enforced' },
+      { label: 'Starting trust score', value: '100 pts' },
+      { label: 'Face detection', value: 'On-device MediaPipe' },
+    ],
+  },
+};
+
 export function LandingPage() {
-  useDocumentTitle('Home | ProctorIQ');
+  useDocumentTitle('Home · ProctorIQ');
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const [selectedRole, setSelectedRole] = useState<RoleKey>(
+    (user?.role as RoleKey) || 'ADMIN',
+  );
 
   const dashboardTarget =
     user?.role === 'ADMIN'
@@ -52,50 +130,53 @@ export function LandingPage() {
       ? '/proctor'
       : '/student';
 
+  const activeRoleView = ROLE_VIEWS[selectedRole];
+  const RoleIcon = activeRoleView.icon;
+
   return (
-    <div className="space-y-12 pb-12 w-full max-w-full overflow-x-hidden text-foreground">
+    <div className="space-y-14 pb-12 w-full max-w-full overflow-x-hidden text-foreground">
       {/* 1. HERO SECTION */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-5">
           <div className="flex flex-wrap items-center gap-3">
-            <Logo variant="animated" size="md" showWordmark={false} />
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border border-border bg-surface-elevated text-muted-foreground">
+            <Logo variant="static" size="md" showWordmark={false} />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border border-border bg-surface-2 text-muted-foreground">
               <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500" />
               <span>Database-enforced exam proctoring</span>
             </div>
           </div>
 
-          <div className="space-y-3">
+          <HeroFocusEntrance className="space-y-3">
             <h1 className="text-3xl sm:text-4xl lg:text-[clamp(2rem,3.2vw,3rem)] font-bold tracking-tight text-foreground leading-[1.12]">
               Proctor online exams and keep a record you can defend.
             </h1>
             <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-[58ch]">
               Monitor candidate sessions in the browser while{' '}
               <span className="font-mono text-foreground font-semibold">MySQL 8.0</span> triggers
-              deduct penalties, terminate breached exams, and protect audit logs.
+              deduct penalties, terminate breached exams, and lock audit logs.
             </p>
-          </div>
+          </HeroFocusEntrance>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
+            <MagneticButton
               type="button"
               onClick={() => navigate(dashboardTarget)}
               className="py-2.5 px-5 rounded-xl font-semibold text-sm text-accent-foreground bg-accent hover:bg-accent/90 active:scale-[0.99] transition-colors flex items-center gap-2 cursor-pointer"
             >
               <span>Open my dashboard</span>
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </MagneticButton>
 
             <Link
               to="/styleguide"
-              className="py-2.5 px-4 rounded-xl font-medium text-sm text-foreground bg-surface-elevated hover:bg-muted border border-border transition-colors flex items-center gap-2"
+              className="py-2.5 px-4 rounded-xl font-medium text-sm text-foreground bg-surface-2 hover:bg-muted border border-border transition-colors flex items-center gap-2"
             >
               <span>UI Styleguide</span>
               <ChevronRight className="w-4 h-4 text-muted-foreground" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 border-t border-border pt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-border pt-4">
             <div>
               <div className="text-sm font-semibold text-foreground">Row-locked grading</div>
               <div className="text-xs font-mono text-muted-foreground mt-0.5">
@@ -117,26 +198,26 @@ export function LandingPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-5 w-full">
+        <div className="lg:col-span-5 w-full space-y-4">
+          <div className="rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl p-3">
+            <SecurityShield3D />
+          </div>
           <MockDashboardCard />
         </div>
       </section>
 
-      {/* 2. CAPABILITIES */}
-      <section id="features" className="space-y-4 pt-2">
-        <FeatureBento />
-      </section>
-
-      {/* 3. WORKFLOW TIMELINE */}
+      {/* 2. HOW IT WORKS (SEQUENCE) */}
       <section id="how-it-works" className="space-y-5 pt-2">
         <div className="max-w-2xl space-y-1">
-          <span className="text-xs font-medium text-accent">Workflow</span>
+          <span className="text-xs font-mono uppercase tracking-wider text-accent">
+            Workflow
+          </span>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             How an exam runs
           </h2>
         </div>
 
-        <ol className="divide-y divide-border rounded-2xl border border-border bg-surface">
+        <ol className="divide-y divide-border rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl">
           {STEPS.map((step) => (
             <li
               key={step.step}
@@ -151,7 +232,7 @@ export function LandingPage() {
                   <p className="text-sm text-muted-foreground leading-relaxed">{step.desc}</p>
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded-md text-xs border border-border bg-surface-elevated text-muted-foreground shrink-0 self-start sm:self-center">
+              <span className="px-2.5 py-1 rounded-md text-xs font-mono border border-border bg-surface-2 text-muted-foreground shrink-0 self-start sm:self-center">
                 {step.tag}
               </span>
             </li>
@@ -159,25 +240,131 @@ export function LandingPage() {
         </ol>
       </section>
 
-      {/* 4. VIOLATION PENALTY RULES TABLE */}
-      <section id="security" className="space-y-4 pt-2">
+      {/* 3. ROLE VIEWS (INTERACTIVE WORKSPACE SWITCHER) */}
+      <section id="roles" className="space-y-5 pt-2">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-medium text-accent">Penalty rules</span>
-            <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Violation penalty table
+          <div className="space-y-1">
+            <span className="text-xs font-mono uppercase tracking-wider text-accent">
+              Role views
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Dedicated workspaces per role
             </h2>
           </div>
-          <p className="text-xs text-muted-foreground max-w-md">
-            Default penalty weights stored in{' '}
-            <code className="text-accent font-mono font-semibold">Violation_Types</code>. Admins can adjust weights per rule.
-          </p>
+
+          <div
+            role="tablist"
+            aria-label="Select role preview"
+            className="inline-flex p-1 rounded-xl border border-border bg-surface-2"
+          >
+            {(['ADMIN', 'PROCTOR', 'STUDENT'] as RoleKey[]).map((key) => {
+              const active = selectedRole === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedRole(key)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-accent text-accent-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {ROLE_VIEWS[key].label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+        <div className="rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                <RoleIcon className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-foreground">
+                  {activeRoleView.label} workspace
+                </h3>
+                <p className="text-xs text-muted-foreground">{activeRoleView.summary}</p>
+              </div>
+            </div>
+
+            <ul className="space-y-2 text-sm text-muted-foreground">
+              {activeRoleView.capabilities.map((cap) => (
+                <li key={cap} className="flex items-start gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent mt-2 shrink-0" />
+                  <span>{cap}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="lg:col-span-5 rounded-xl border border-border bg-surface-2 p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <span className="text-xs font-semibold text-foreground">
+                {activeRoleView.sampleTitle}
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-border bg-surface text-muted-foreground">
+                Sample data
+              </span>
+            </div>
+            <dl className="space-y-2.5">
+              {activeRoleView.sampleRows.map((row) => (
+                <div key={row.label} className="flex items-center justify-between gap-3 text-xs">
+                  <dt className="text-muted-foreground">{row.label}</dt>
+                  <dd className="font-mono font-semibold text-foreground">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. PRIVACY & INTEGRITY + PENALTY RULES */}
+      <section id="security" className="space-y-6 pt-2">
+        <div className="max-w-2xl space-y-1">
+          <span className="text-xs font-mono uppercase tracking-wider text-accent">
+            Privacy &amp; integrity
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+            Client-side detection, database-enforced rules
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-5 rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl space-y-2">
+            <Eye className="w-5 h-5 text-brand" />
+            <h3 className="text-sm font-semibold text-foreground">On-device vision checks</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              MediaPipe face detection runs inside the candidate browser so raw detection frames are not streamed for analysis.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl space-y-2">
+            <Database className="w-5 h-5 text-brand" />
+            <h3 className="text-sm font-semibold text-foreground">Atomic trust deductions</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Penalty weights from <code className="font-mono text-foreground">Violation_Types</code> are applied inside MySQL triggers.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl space-y-2">
+            <Lock className="w-5 h-5 text-brand" />
+            <h3 className="text-sm font-semibold text-foreground">Append-only audit trail</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Audit records cannot be deleted once written (<code className="font-mono text-foreground">SQLSTATE 45000</code>). Proctors can dismiss false alarms with full point restoration.
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl" tabIndex={0} role="region" aria-label="Violation penalty table">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-border bg-surface-elevated/60 text-xs text-muted-foreground">
+              <tr className="border-b border-border bg-surface-2 text-xs text-muted-foreground">
                 <th className="py-3 px-4 font-medium">Violation code</th>
                 <th className="py-3 px-4 font-medium">Detection trigger</th>
                 <th className="py-3 px-4 font-medium">Severity</th>
@@ -186,7 +373,7 @@ export function LandingPage() {
             </thead>
             <tbody className="divide-y divide-border">
               {VIOLATION_MATRIX.map((item) => (
-                <tr key={item.code} className="hover:bg-surface-elevated/40 transition-colors">
+                <tr key={item.code} className="hover:bg-surface-2/60 transition-colors">
                   <td className="py-3 px-4 font-mono text-xs font-semibold text-foreground">
                     {item.code}
                   </td>
@@ -204,14 +391,14 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 5. CTA SECTION */}
-      <section className="p-6 sm:p-8 rounded-2xl border border-border bg-surface flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      {/* 5. FINAL CALL TO ACTION */}
+      <section className="p-6 sm:p-8 rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-xl font-bold tracking-tight text-foreground">
             Open your role workspace
           </h2>
           <p className="text-sm text-muted-foreground">
-            Manage exams, review live sessions, or launch a candidate assessment.
+            Manage exams, monitor live sessions, or launch a candidate assessment.
           </p>
         </div>
 
@@ -230,9 +417,9 @@ export function LandingPage() {
         <span>MySQL 8.0 + React + TypeScript</span>
 
         <div className="flex items-center gap-6">
-          <a href="#features" className="hover:text-foreground transition-colors">Features</a>
           <a href="#how-it-works" className="hover:text-foreground transition-colors">Workflow</a>
-          <a href="#security" className="hover:text-foreground transition-colors">Penalty rules</a>
+          <a href="#roles" className="hover:text-foreground transition-colors">Role views</a>
+          <a href="#security" className="hover:text-foreground transition-colors">Privacy &amp; rules</a>
           <Link to="/styleguide" className="hover:text-foreground transition-colors">Styleguide</Link>
         </div>
 

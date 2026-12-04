@@ -79,7 +79,7 @@ export function ForgotPasswordPage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="rounded-3xl border border-border bg-surface/85 backdrop-blur-2xl p-5 sm:p-6 shadow-layered-lg shadow-black/20 space-y-4 relative overflow-hidden"
+        className="rounded-3xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-2xl p-5 sm:p-6 shadow-layered-lg shadow-black/20 space-y-4 relative overflow-hidden"
       >
         {/* Top ambient highlight line */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-from via-accent-via to-accent-to" />

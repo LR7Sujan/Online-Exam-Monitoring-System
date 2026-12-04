@@ -666,7 +666,7 @@ export function ProctorDashboardPage({ initialTab = 'monitor' }: { initialTab?: 
 
             {/* Just Finished Strip (Collapsible, last 5 minutes) */}
             {justFinished.length > 0 && (
-              <div className="rounded-2xl border border-border bg-surface/80 p-3 text-xs font-mono">
+              <div className="rounded-2xl border border-border bg-surface p-3 text-xs font-mono">
                 <button
                   type="button"
                   onClick={() => setShowJustFinished((prev) => !prev)}

@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MotionConfig } from 'framer-motion';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RealtimeProvider } from './context/RealtimeContext';
@@ -17,11 +16,13 @@ const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ defa
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const VerifyOtpPage = lazy(() => import('./pages/auth/VerifyOtpPage').then((m) => ({ default: m.VerifyOtpPage })));
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
+const AccessDeniedPage = lazy(() => import('./pages/AccessDeniedPage').then((m) => ({ default: m.AccessDeniedPage })));
 
 // Lazy-loaded Styleguide documentation routes
 const StyleguideLayout = lazy(() => import('./pages/styleguide/StyleguideLayout').then((m) => ({ default: m.StyleguideLayout })));
 const StyleguideOverview = lazy(() => import('./pages/styleguide/StyleguideOverview').then((m) => ({ default: m.StyleguideOverview })));
 import { AuroraProvider } from './components/aurora/AuroraBackground';
+import { AuroraMotionGate } from './components/aurora/MotionPrimitives';
 const TokensSection = lazy(() => import('./pages/styleguide/sections/TokensSection').then((m) => ({ default: m.TokensSection })));
 const IndicatorsSection = lazy(() => import('./pages/styleguide/sections/IndicatorsSection').then((m) => ({ default: m.IndicatorsSection })));
 const BentoSection = lazy(() => import('./pages/styleguide/sections/BentoSection').then((m) => ({ default: m.BentoSection })));
@@ -89,15 +90,14 @@ function RequireRole({
 }
 
 export function App() {
-  const isTest = import.meta.env.MODE === 'test';
   return (
     <ThemeProvider defaultTheme="dark" storageKey="proctoriq-theme">
       <AccentProvider defaultAccent="indigo" storageKey="proctoriq-accent">
-        <MotionConfig reducedMotion={isTest ? 'always' : 'user'}>
         <QueryClientProvider client={queryClient}>
           <RealtimeProvider>
             <ToastProvider>
               <BrowserRouter>
+              <AuroraMotionGate>
               <AuroraProvider>
               <Suspense fallback={<PageSkeleton />}>
                 <Routes>
@@ -108,6 +108,7 @@ export function App() {
                   <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="/verify-otp" element={<VerifyOtpPage />} />
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/access-denied" element={<AccessDeniedPage />} />
 
                   {/* Exam session room standalone for fullscreen distraction-free kiosk */}
                   <Route
@@ -298,11 +299,11 @@ export function App() {
                 </Routes>
               </Suspense>
               </AuroraProvider>
+              </AuroraMotionGate>
             </BrowserRouter>
           </ToastProvider>
         </RealtimeProvider>
       </QueryClientProvider>
-    </MotionConfig>
       </AccentProvider>
   </ThemeProvider>
   );

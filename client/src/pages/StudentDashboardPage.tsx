@@ -157,7 +157,7 @@ export function StudentDashboardPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl border border-border bg-surface/80 shadow-sm text-right">
+          <div className="p-3 rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] shadow-sm text-right">
             <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
               Identity Status
             </span>
@@ -232,7 +232,7 @@ export function StudentDashboardPage() {
           onRetry={() => examsQuery.refetch()}
         />
       ) : filteredExams.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl border border-border bg-surface/80 space-y-3">
+        <div className="p-12 text-center rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] space-y-3">
           <Calendar className="w-10 h-10 text-muted-foreground mx-auto" />
           <h3 className="text-base font-semibold text-foreground">
             No examinations in this category
@@ -265,7 +265,7 @@ export function StudentDashboardPage() {
 
             return (
               <div key={exam.id} data-testid={`exam-card-${exam.id}`}>
-                <div className="p-6 rounded-2xl border border-border bg-surface/85 hover:bg-surface hover:border-brand/40 shadow-sm hover:shadow-layered-sm transition-all duration-300 flex flex-col justify-between h-full space-y-6">
+                <div className="p-6 rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] hover:bg-surface hover:border-brand/40 shadow-sm hover:shadow-layered-sm transition-all duration-300 flex flex-col justify-between h-full space-y-6">
                     <div>
                       {/* Top Badges */}
                       <div className="flex items-start justify-between gap-2 mb-3">

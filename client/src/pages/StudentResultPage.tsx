@@ -24,6 +24,7 @@ import { SkeletonCard } from '../components/ui/Skeleton';
 import { ErrorState } from '../components/ui/EmptyState';
 import { ChartTooltip, useChartTheme } from '../components/charts/shared';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { ParticleSeal } from '../components/aurora/MotionPrimitives';
 import { mediaSession } from '../proctoring/mediaSession';
 import { api } from '../lib/api';
 import type {
@@ -160,7 +161,7 @@ export function StudentResultPage() {
 
       {/* Hero Result Banner */}
       <div>
-        <div className="p-6 sm:p-8 rounded-3xl border border-border bg-surface/90 backdrop-blur-xl shadow-layered-md relative overflow-hidden space-y-6">
+        <div className="p-6 sm:p-8 rounded-3xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl shadow-layered-md relative overflow-hidden space-y-6">
           {/* Top highlight bar */}
           <div
             className={`absolute top-0 left-0 right-0 h-1.5 ${
@@ -212,7 +213,9 @@ export function StudentResultPage() {
                     {result.paper_code || session?.paper_code}
                   </span>
                 )}
-                <StatusPill status={integrityStatus} size="md" />
+                <ParticleSeal active={integrityStatus === 'CLEAN'}>
+                  <StatusPill status={integrityStatus} size="md" />
+                </ParticleSeal>
               </div>
             </div>
           </div>
@@ -414,7 +417,7 @@ export function StudentResultPage() {
                 <div
                   key={w.warning_id ?? w.warningId ?? idx}
                   data-testid="student-result-warning-item"
-                  className="p-4 rounded-2xl border border-border bg-surface/80 flex flex-wrap items-center justify-between gap-4"
+                  className="p-4 rounded-2xl border border-border bg-surface flex flex-wrap items-center justify-between gap-4"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5">
@@ -473,7 +476,7 @@ export function StudentResultPage() {
         </div>
 
         {violations.length === 0 ? (
-          <div className="p-8 text-center rounded-2xl border border-border bg-surface/80 space-y-2">
+          <div className="p-8 text-center rounded-2xl border border-border bg-surface space-y-2">
             <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
             <h4 className="text-sm font-semibold text-foreground">Clean Examination Log</h4>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed">
@@ -490,7 +493,7 @@ export function StudentResultPage() {
               return (
                 <div
                   key={v.log_id}
-                  className="p-4 rounded-2xl border border-border bg-surface/80 hover:bg-surface transition-colors flex flex-wrap items-center justify-between gap-4"
+                  className="p-4 rounded-2xl border border-border bg-surface hover:bg-surface-2 transition-colors flex flex-wrap items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     {snap && (

@@ -819,7 +819,7 @@ export const SimulatorPage: React.FC = () => {
                       ? 'border-rose/40 bg-rose/10 shadow-[0_0_20px_rgba(244,63,94,0.15)]'
                       : isLow
                         ? 'border-amber/40 bg-amber/10'
-                        : 'border-border bg-surface/90 hover:border-brand/40 shadow-sm'
+                        : 'border-border bg-surface hover:border-brand/40 shadow-sm'
                       }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -939,7 +939,7 @@ export const SimulatorPage: React.FC = () => {
                     ? 'border-rose/50 bg-rose/15 text-rose'
                     : isViol
                       ? 'border-amber/30 bg-amber/10 text-amber'
-                      : 'border-border bg-surface/80 text-foreground'
+                      : 'border-border bg-surface text-foreground'
                     }`}
                 >
                   <div className="flex items-center justify-between text-[10px] text-muted-foreground pb-1 mb-1 border-b border-border">

@@ -69,10 +69,10 @@ export function NotificationPanel({ onClose }: NotificationPanelProps) {
   return (
     <div
       data-testid="notification-panel"
-      className="flex flex-col h-full max-h-[70vh] bg-surface dark:bg-[#12131d] text-foreground select-none overflow-hidden"
+      className="flex flex-col h-full max-h-[70vh] bg-surface text-foreground select-none overflow-hidden"
     >
       {/* Header with Title + Unread Count + Actions + Close */}
-      <div className="flex items-center justify-between p-3.5 border-b border-border bg-surface-elevated/80 dark:bg-[#161724] shrink-0">
+      <div className="flex items-center justify-between p-3.5 border-b border-border bg-surface-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <LiveDot
             color={unreadCount > 0 ? 'rose' : 'emerald'}
@@ -152,7 +152,7 @@ export function NotificationPanel({ onClose }: NotificationPanelProps) {
       </div>
 
       {/* Segmented Filter Tabs with Counts */}
-      <div className="px-3 py-2 border-b border-border bg-surface dark:bg-[#12131d] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+      <div className="px-3 py-2 border-b border-border bg-surface flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
         {[
           { key: 'ALL', label: 'All', count: items.length },
           {
@@ -233,8 +233,8 @@ export function NotificationPanel({ onClose }: NotificationPanelProps) {
                 onClick={() => handleItemClick(item)}
                 className={`group relative p-3 rounded-xl border transition-all text-xs space-y-1.5 cursor-pointer ${
                   isUnread
-                    ? 'border-brand/40 bg-surface-elevated dark:bg-[#1a1b2b] hover:border-brand/70 shadow-xs'
-                    : 'border-border bg-surface dark:bg-[#141520] hover:bg-muted/70 opacity-80'
+                    ? 'border-brand/40 bg-surface-2 hover:border-brand/70 shadow-xs'
+                    : 'border-border bg-surface hover:bg-muted/70 opacity-80'
                 }`}
               >
                 {/* Top Row: Severity + Icon + Unread Dot + Time Ago */}
@@ -297,7 +297,7 @@ export function NotificationPanel({ onClose }: NotificationPanelProps) {
       </div>
 
       {/* Footer Navigation */}
-      <div className="p-3 border-t border-border bg-surface-elevated dark:bg-[#161724] flex items-center justify-between shrink-0 text-xs">
+      <div className="p-3 border-t border-border bg-surface-2 flex items-center justify-between shrink-0 text-xs">
         <span className="text-[11px] text-muted-foreground font-mono">
           {isProctorOrAdmin ? 'WSS Live Realtime Feed' : 'Candidate Audit Stream'}
         </span>

@@ -38,24 +38,19 @@ export class RouteErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-[50vh] flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-2xl border border-danger/30 bg-surface p-6 shadow-2xl text-center space-y-4">
+          <div className="max-w-md w-full rounded-3xl border border-danger/30 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-2xl p-6 shadow-layered-lg text-center space-y-4">
             <div className="flex justify-center">
               <Logo variant="static" size="sm" />
             </div>
-            <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center mx-auto text-rose-500">
+            <div className="w-12 h-12 rounded-2xl bg-danger/10 border border-danger/30 flex items-center justify-center mx-auto text-danger">
               <AlertTriangle className="w-6 h-6" />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <h2 className="text-lg font-bold text-foreground">Something went wrong</h2>
-              <p className="text-xs text-muted-foreground">
-                An unexpected interface error occurred while rendering this view.
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                We could not display this view right now. Try reloading the page or returning to your workspace.
               </p>
             </div>
-            {this.state.error && (
-              <pre className="text-[10px] font-mono text-left bg-background p-3 rounded-xl border border-border text-rose-400 overflow-x-auto max-h-28">
-                {this.state.error.message}
-              </pre>
-            )}
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 type="button"

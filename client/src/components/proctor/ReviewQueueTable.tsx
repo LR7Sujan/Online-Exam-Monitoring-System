@@ -206,7 +206,7 @@ export function ReviewQueueTable({ onInspectStudent }: ReviewQueueTableProps) {
               }}
               className={`rounded-xl px-3 py-1.5 text-xs font-mono font-medium transition-all cursor-pointer ${
                 reviewFilter === st
-                  ? 'bg-brand text-white shadow-sm'
+                  ? 'bg-accent text-accent-foreground shadow-sm'
                   : 'bg-surface-elevated text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-border'
               }`}
             >
@@ -215,6 +215,7 @@ export function ReviewQueueTable({ onInspectStudent }: ReviewQueueTableProps) {
           ))}
 
           <select
+            aria-label="Filter violations by severity"
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
             className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs text-foreground focus:border-brand focus:ring-1 focus:ring-brand focus:outline-none font-mono"
@@ -233,6 +234,7 @@ export function ReviewQueueTable({ onInspectStudent }: ReviewQueueTableProps) {
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Search violation audit records"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search candidate, exam, or code..."
@@ -297,13 +299,14 @@ export function ReviewQueueTable({ onInspectStudent }: ReviewQueueTableProps) {
 
       {/* Audit Table */}
       <div className="rounded-2xl border border-border bg-surface shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Violation audit table">
           <table className="w-full text-left text-xs font-mono">
             <thead className="sticky top-0 z-10 border-b border-border bg-surface-elevated/95 backdrop-blur-md text-[11px] uppercase tracking-wider text-muted-foreground shadow-xs">
               <tr>
                 <th className="p-3.5 w-10 text-center">
                   <input
                     type="checkbox"
+                    aria-label="Select all violations"
                     checked={
                       filteredLogs.length > 0 &&
                       selectedIds.length === filteredLogs.length
@@ -416,6 +419,7 @@ export function ReviewQueueTable({ onInspectStudent }: ReviewQueueTableProps) {
                       <td className="p-3.5 text-center" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
+                          aria-label={`Select violation for ${log.student_name}`}
                           checked={isSelected}
                           onChange={() => handleToggleRow(log.log_id)}
                           className="accent-brand cursor-pointer"
@@ -489,10 +493,10 @@ export function ReviewQueueTable({ onInspectStudent }: ReviewQueueTableProps) {
                           }
                           className={`font-bold ${
                             trust < log.min_trust_score
-                              ? 'text-rose-500'
+                              ? 'text-rose-800 dark:text-rose-400'
                               : trust < 85
-                              ? 'text-amber-500'
-                              : 'text-emerald-500'
+                              ? 'text-amber-800 dark:text-amber-400'
+                              : 'text-emerald-800 dark:text-emerald-400'
                           }`}
                         >
                           {trust}%

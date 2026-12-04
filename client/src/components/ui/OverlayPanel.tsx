@@ -96,7 +96,7 @@ export function OverlayPanel({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: -6 }}
             transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' }}
-            className={`absolute rounded-2xl border border-border bg-surface dark:bg-[#12131d] text-foreground shadow-2xl z-50 ${className}`}
+            className={`absolute rounded-2xl border border-border bg-surface text-foreground shadow-2xl z-50 ${className}`}
           >
             {children}
           </motion.div>

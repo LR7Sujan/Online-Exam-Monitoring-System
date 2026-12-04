@@ -44,7 +44,7 @@ export function StyleguideOverview() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search components, tokens, charts..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-surface dark:bg-[#12131d] text-foreground text-xs placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand shadow-sm transition-all"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-surface text-foreground text-xs placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand shadow-sm transition-all"
             />
             {searchQuery && (
               <button
@@ -69,7 +69,7 @@ export function StyleguideOverview() {
         </div>
 
         {filteredSections.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl border border-dashed border-border bg-surface/50 space-y-2">
+          <div className="p-12 text-center rounded-2xl border border-dashed border-border bg-surface space-y-2">
             <p className="text-sm font-semibold text-foreground">No sections match "{searchQuery}"</p>
             <p className="text-xs text-muted-foreground">Try searching for "tokens", "buttons", "tables", or "charts".</p>
           </div>
@@ -82,7 +82,7 @@ export function StyleguideOverview() {
                 <Link
                   key={section.slug}
                   to={section.path}
-                  className="group flex flex-col justify-between h-full rounded-2xl border border-border bg-surface dark:bg-[#0f1019] hover:border-brand/40 hover:bg-surface-elevated/70 p-6 shadow-sm hover:shadow-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand relative overflow-hidden"
+                  className="group flex flex-col justify-between h-full rounded-2xl border border-border bg-surface hover:border-brand/40 hover:bg-surface-2 p-6 shadow-sm hover:shadow-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand relative overflow-hidden"
                 >
                   <div className="space-y-4">
                     {/* Top Row: Icon + Section Number + Component Count */}

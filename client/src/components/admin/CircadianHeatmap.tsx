@@ -348,7 +348,7 @@ export function CircadianHeatmap({
 
       {/* 5. Desktop Grid: 24 Hours (>= 640px) */}
       {!isLoading && !isError && insights.grandTotal > 0 && (
-        <div className="hidden sm:block overflow-x-auto pb-2" data-testid="heatmap-desktop-grid">
+        <div className="hidden sm:block overflow-x-auto pb-2" tabIndex={0} role="region" aria-label="Circadian violation heatmap" data-testid="heatmap-desktop-grid">
           <div
             role="grid"
             aria-label="Hourly Circadian Infraction Frequency Matrix"
@@ -549,7 +549,7 @@ export function CircadianHeatmap({
             <span className="font-mono text-[10px]">4-Hour Windows</span>
           </div>
 
-          <div className="overflow-x-auto pb-1">
+          <div className="overflow-x-auto pb-1" tabIndex={0} role="region" aria-label="Circadian heatmap legend">
             <div
               role="grid"
               aria-label="Circadian Infraction Matrix 4-Hour Buckets"

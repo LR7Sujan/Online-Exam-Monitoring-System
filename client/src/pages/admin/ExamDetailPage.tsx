@@ -825,7 +825,7 @@ export function ExamDetailPage() {
                       onClick={() => setIsEditingParams(true)}
                       aria-label="Edit exam parameters"
                       title="Edit exam parameters"
-                      className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface/90 text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 transition-colors cursor-pointer"
+                      className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 transition-colors cursor-pointer"
                     >
                       <Pencil className="w-4 h-4 text-brand" />
                     </button>
@@ -1616,7 +1616,7 @@ export function ExamDetailPage() {
                             disabled={isPublished}
                             aria-label="Edit question"
                             title={isPublished ? 'Unpublish to edit questions' : 'Edit question'}
-                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface/90 text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
@@ -1626,7 +1626,7 @@ export function ExamDetailPage() {
                             disabled={isPublished || duplicateQuestionMutation.isPending}
                             aria-label="Duplicate question"
                             title={isPublished ? 'Unpublish to edit questions' : 'Duplicate question'}
-                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface/90 text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
                           >
                             <Copy className="w-4 h-4" />
                           </button>
@@ -1636,7 +1636,7 @@ export function ExamDetailPage() {
                             disabled={isPublished || idx === 0 || reorderQuestionsMutation.isPending}
                             aria-label="Move question up"
                             title={isPublished ? 'Unpublish to edit questions' : 'Move up'}
-                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface/90 text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
                           >
                             <ArrowUp className="w-4 h-4" />
                           </button>
@@ -1646,7 +1646,7 @@ export function ExamDetailPage() {
                             disabled={isPublished || idx === questions.length - 1 || reorderQuestionsMutation.isPending}
                             aria-label="Move question down"
                             title={isPublished ? 'Unpublish to edit questions' : 'Move down'}
-                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface/90 text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-foreground hover:border-brand/50 hover:bg-brand/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
                           >
                             <ArrowDown className="w-4 h-4" />
                           </button>
@@ -1656,7 +1656,7 @@ export function ExamDetailPage() {
                             disabled={isPublished}
                             aria-label="Delete question"
                             title={isPublished ? 'Unpublish to edit questions' : 'Delete question'}
-                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface/90 text-muted-foreground hover:text-rose-500 hover:border-rose-500/50 hover:bg-rose-500/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-rose-500 hover:border-rose-500/50 hover:bg-rose-500/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

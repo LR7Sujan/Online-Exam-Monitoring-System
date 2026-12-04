@@ -694,7 +694,7 @@ export function RecordingPlayer({
               {/* Error State with Retry */}
               {hasError && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-4">
-                  <div className="max-w-sm text-center space-y-3 p-5 rounded-2xl border border-rose-500/40 bg-surface/90">
+                  <div className="max-w-sm text-center space-y-3 p-5 rounded-2xl border border-rose-500/40 bg-surface">
                     <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
                     <p className="text-xs font-bold text-foreground">
                       Unable to stream recording
@@ -804,7 +804,7 @@ export function RecordingPlayer({
                 {/* Hovered Event Tooltip */}
                 {hoveredEvent && (
                   <div
-                    className="absolute -top-16 -translate-x-1/2 bg-surface/95 border border-border text-foreground text-[10px] px-2.5 py-1.5 rounded-lg shadow-xl pointer-events-none font-mono whitespace-nowrap z-40"
+                    className="absolute -top-16 -translate-x-1/2 bg-surface border border-border text-foreground text-[10px] px-2.5 py-1.5 rounded-lg shadow-xl pointer-events-none font-mono whitespace-nowrap z-40"
                     style={{
                       left: `${Math.min(
                         90,

@@ -11,6 +11,12 @@ export interface AuthLayoutProps {
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
     <div className="relative min-h-screen lg:h-screen lg:overflow-hidden bg-transparent text-foreground flex flex-col justify-between overflow-x-hidden selection:bg-brand/20">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:px-3.5 focus:py-2 focus:rounded-xl focus:bg-accent focus:text-accent-foreground focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Theme & Accent Toggles in Top Right */}
       <div className="absolute top-4 right-4 sm:top-5 sm:right-6 lg:top-6 lg:right-8 z-30 flex items-center gap-2">
         <AccentPicker variant="popover" placement="bottom-end" />
@@ -18,7 +24,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       </div>
 
       {/* Centered Main Content Container (max-w-[1200px]) */}
-      <main className="flex-1 flex items-center justify-center w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-3 z-10">
+      <main id="main-content" className="flex-1 flex items-center justify-center w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-3 z-10">
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 xl:gap-12 items-center">
           {/* Left Column: Brand, Headline, Description, Core Guarantees */}
           <div className="lg:col-span-7 xl:col-span-7 flex flex-col justify-center space-y-4 max-w-xl mx-auto lg:mx-0">

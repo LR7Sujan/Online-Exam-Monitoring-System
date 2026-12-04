@@ -38,16 +38,16 @@ export function ComponentPreview({
     previewTheme === 'light'
       ? 'bg-surface text-foreground border-border'
       : previewTheme === 'dark'
-      ? 'bg-[#0b0c13] text-slate-100 border-border'
-      : 'bg-surface-elevated/40 text-foreground border-border';
+      ? 'dark bg-background text-foreground border-border'
+      : 'bg-surface-2 text-foreground border-border';
 
   return (
     <div
       id={id}
-      className="scroll-mt-24 rounded-2xl border border-border bg-surface dark:bg-[#0f1019] shadow-sm overflow-hidden transition-all"
+      className="scroll-mt-24 rounded-2xl border border-border bg-surface shadow-sm overflow-hidden transition-all"
     >
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-3.5 border-b border-border bg-surface-elevated/60 dark:bg-[#12131f] gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-3.5 border-b border-border bg-surface-2 gap-3">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-foreground tracking-tight">{title}</h3>
@@ -164,7 +164,7 @@ export function ComponentPreview({
           <div className="w-full flex items-center justify-center">{children}</div>
         </div>
       ) : (
-        <div className="relative bg-surface-elevated text-foreground dark:bg-[#090a10] dark:text-slate-100 p-4 font-mono text-xs overflow-x-auto leading-relaxed border-t border-border max-h-[360px] overflow-y-auto">
+        <div className="relative bg-surface-2 text-foreground p-4 font-mono text-xs overflow-x-auto leading-relaxed border-t border-border max-h-[360px] overflow-y-auto">
           <pre className="selection:bg-brand/30">
             <code>{code.trim()}</code>
           </pre>

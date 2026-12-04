@@ -175,7 +175,7 @@ export function AccentPicker({
         <div
           role="dialog"
           aria-label="Choose interface accent"
-          className={`absolute ${getPopoverPlacementClass()} z-50 p-3 rounded-2xl border border-border bg-surface dark:bg-[#12131d] shadow-2xl backdrop-blur-xl whitespace-nowrap min-w-[190px] animate-in fade-in zoom-in-95 duration-150`}
+          className={`absolute ${getPopoverPlacementClass()} z-50 p-3 rounded-2xl border border-border bg-surface shadow-2xl whitespace-nowrap min-w-[190px] animate-in fade-in zoom-in-95 duration-150`}
         >
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
             <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-semibold select-none">

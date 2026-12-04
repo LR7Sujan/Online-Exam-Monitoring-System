@@ -303,7 +303,7 @@ export function AdminOverviewDashboard() {
                 aria-pressed={daysWindow === 7}
                 className={`rounded-lg px-3 py-1 font-medium transition-all cursor-pointer ${
                   daysWindow === 7
-                    ? 'bg-brand text-white shadow-sm'
+                    ? 'bg-accent text-accent-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -315,7 +315,7 @@ export function AdminOverviewDashboard() {
                 aria-pressed={daysWindow === 30}
                 className={`rounded-lg px-3 py-1 font-medium transition-all cursor-pointer ${
                   daysWindow === 30
-                    ? 'bg-brand text-white shadow-sm'
+                    ? 'bg-accent text-accent-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -355,7 +355,7 @@ export function AdminOverviewDashboard() {
             data-points-count={data?.violationsOverTime?.length ?? 0}
           >
             {query.isFetching && (
-              <div className="absolute inset-0 bg-surface/30 backdrop-blur-[1px] pointer-events-none z-10 flex items-center justify-center transition-opacity duration-300">
+              <div className="absolute inset-0 bg-[color-mix(in_srgb,var(--surface)_40%,transparent)] backdrop-blur-[1px] pointer-events-none z-10 flex items-center justify-center transition-opacity duration-300">
                 <div className="h-1 w-24 bg-brand/30 overflow-hidden rounded-full absolute top-1">
                   <div className="h-full bg-brand animate-pulse w-full rounded-full" />
                 </div>
@@ -567,7 +567,6 @@ export function AdminOverviewDashboard() {
             </div>
           ) : (
             <div
-              role="list"
               aria-label="Violation categories breakdown"
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-1.5 pt-3 border-t border-border text-sm font-sans"
             >
@@ -816,7 +815,7 @@ export function AdminOverviewDashboard() {
           <span className="text-[10px] font-mono text-muted-foreground">Real-time Ranking</span>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Most flagged sessions table">
           <table className="w-full text-left text-xs font-mono">
             <thead className="border-b border-border bg-surface-elevated text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr>

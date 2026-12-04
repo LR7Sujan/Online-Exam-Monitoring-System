@@ -89,7 +89,7 @@ export const StudentTile = memo(function StudentTile({
 
   // Risk Level Evaluation
   let riskColor: 'rose' | 'amber' | 'emerald' = 'emerald';
-  let glowClasses = 'border-border bg-surface/85 hover:border-emerald-500/50 hover:bg-surface shadow-sm hover:shadow-layered-sm';
+  let glowClasses = 'border-border bg-surface hover:border-emerald-500/50 hover:bg-surface shadow-sm hover:shadow-layered-sm';
 
   if (isTerminated || score < minThreshold) {
     riskColor = 'rose';

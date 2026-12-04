@@ -118,7 +118,7 @@ export function SidebarStatusCard({ isCollapsed = false }: SidebarStatusCardProp
           type="button"
           onClick={togglePopover}
           data-testid="sidebar-status-card"
-          className="w-full text-left flex items-center justify-between rounded-xl p-2.5 border border-border bg-surface-elevated/80 dark:bg-[#12131d] hover:border-brand/40 transition-colors cursor-pointer group"
+          className="w-full text-left flex items-center justify-between rounded-xl p-2.5 border border-border bg-surface-2 hover:border-brand/40 transition-colors cursor-pointer group"
           title="Click to view live connection diagnostics"
           aria-haspopup="dialog"
           aria-expanded={isOpen}
@@ -147,7 +147,7 @@ export function SidebarStatusCard({ isCollapsed = false }: SidebarStatusCardProp
           ref={triggerRef}
           type="button"
           onClick={togglePopover}
-          className="w-10 h-10 mx-auto rounded-full border border-border bg-surface-elevated/80 dark:bg-[#12131d] flex items-center justify-center relative cursor-pointer shadow-sm hover:border-brand/40 transition-colors"
+          className="w-10 h-10 mx-auto rounded-full border border-border bg-surface-2 flex items-center justify-center relative cursor-pointer shadow-sm hover:border-brand/40 transition-colors"
           title={`Status: ${derived.statusLabel} | Role: ${user?.role || 'Guest'}`}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
@@ -187,7 +187,7 @@ export function SidebarStatusCard({ isCollapsed = false }: SidebarStatusCardProp
             }}
             role="dialog"
             aria-label="Connection Status Diagnostics"
-            className="z-50 w-72 rounded-2xl border border-border bg-surface dark:bg-[#13141f] p-4 shadow-2xl text-foreground text-xs space-y-3 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+            className="z-50 w-72 rounded-2xl border border-border bg-surface p-4 shadow-2xl text-foreground text-xs space-y-3 animate-in fade-in zoom-in-95 duration-150"
           >
             {/* Popover Header */}
             <div className="flex items-center justify-between border-b border-border pb-2">

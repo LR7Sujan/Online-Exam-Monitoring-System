@@ -50,7 +50,7 @@ export function LiveFeedSidebar({
   };
 
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-border bg-surface/90 backdrop-blur-xl shadow-layered-sm overflow-hidden">
+    <div className="flex h-full flex-col rounded-2xl border border-border bg-surface shadow-layered-sm overflow-hidden">
       {/* Feed Header */}
       <div className="flex items-center justify-between border-b border-border bg-surface-elevated/60 p-3.5 sm:p-4">
         <div className="flex items-center gap-2.5">

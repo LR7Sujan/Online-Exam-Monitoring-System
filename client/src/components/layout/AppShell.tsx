@@ -45,6 +45,7 @@ import { RouteErrorBoundary } from '../ui/RouteErrorBoundary';
 import { PageSkeleton } from '../ui/Skeleton';
 import { SidebarStatusCard } from './SidebarStatusCard';
 import { isAudioMuted, setAudioMuted, playPingSound } from '../../utils/audioAlert';
+import { useReduceEffects } from '../../lib/motion';
 
 interface NavSubItem {
   to: string;
@@ -79,6 +80,7 @@ const STYLEGUIDE_NAV_CHILDREN: NavSubItem[] = [
 
 export function AppShell() {
   const user = useAuthStore((s) => s.user);
+  const [reduceEffects, setReduceEffects] = useReduceEffects();
   const token = useAuthStore((s) => s.token);
   const logout = useAuthStore((s) => s.logout);
   const location = useLocation();
@@ -251,38 +253,38 @@ export function AppShell() {
   // Dynamic route document.title updates
   useEffect(() => {
     const ROUTE_TITLES: Record<string, string> = {
-      '/home': 'Home | ProctorIQ',
-      '/admin': 'Mission Overview | ProctorIQ',
-      '/admin/exams': 'Exam Catalog | ProctorIQ',
-      '/admin/analytics': 'Telemetry & Heatmap | ProctorIQ',
-      '/admin/simulator': 'Demo Simulator | ProctorIQ',
-      '/admin/students': 'Student Audit | ProctorIQ',
-      '/proctor/students': 'Student Audit | ProctorIQ',
-      '/proctor': 'Live Monitor | ProctorIQ',
-      '/proctor/audit': 'Violation Audit | ProctorIQ',
-      '/student': 'Student Examinations | ProctorIQ',
-      '/styleguide': 'UI Component Styleguide | ProctorIQ',
-      '/styleguide/tokens': 'Design Tokens | UI Styleguide',
-      '/styleguide/indicators': 'Live Indicators | UI Styleguide',
-      '/styleguide/bento': 'Bento Grid & Cards | UI Styleguide',
-      '/styleguide/buttons': 'Buttons | UI Styleguide',
-      '/styleguide/badges': 'Badges & Pills | UI Styleguide',
-      '/styleguide/stat-cards': 'Stat Cards | UI Styleguide',
-      '/styleguide/trust-ring': 'Trust Ring | UI Styleguide',
-      '/styleguide/tables': 'Data Tables | UI Styleguide',
-      '/styleguide/overlays': 'Drawers & Modals | UI Styleguide',
-      '/styleguide/charts': 'Charts | UI Styleguide',
-      '/styleguide/loading-empty': 'Loading & Empty States | UI Styleguide',
-      '/styleguide/motion': 'Motion | UI Styleguide',
+      '/home': 'Home · ProctorIQ',
+      '/admin': 'Mission Overview · ProctorIQ',
+      '/admin/exams': 'Exam Catalog · ProctorIQ',
+      '/admin/analytics': 'Telemetry & Heatmap · ProctorIQ',
+      '/admin/simulator': 'Demo Simulator · ProctorIQ',
+      '/admin/students': 'Student Audit · ProctorIQ',
+      '/proctor/students': 'Student Audit · ProctorIQ',
+      '/proctor': 'Live Monitor · ProctorIQ',
+      '/proctor/audit': 'Violation Audit · ProctorIQ',
+      '/student': 'Student Examinations · ProctorIQ',
+      '/styleguide': 'UI Component Styleguide · ProctorIQ',
+      '/styleguide/tokens': 'Design Tokens · UI Styleguide',
+      '/styleguide/indicators': 'Live Indicators · UI Styleguide',
+      '/styleguide/bento': 'Bento Grid & Cards · UI Styleguide',
+      '/styleguide/buttons': 'Buttons · UI Styleguide',
+      '/styleguide/badges': 'Badges & Pills · UI Styleguide',
+      '/styleguide/stat-cards': 'Stat Cards · UI Styleguide',
+      '/styleguide/trust-ring': 'Trust Ring · UI Styleguide',
+      '/styleguide/tables': 'Data Tables · UI Styleguide',
+      '/styleguide/overlays': 'Drawers & Modals · UI Styleguide',
+      '/styleguide/charts': 'Charts · UI Styleguide',
+      '/styleguide/loading-empty': 'Loading & Empty States · UI Styleguide',
+      '/styleguide/motion': 'Motion · UI Styleguide',
     };
 
     const matched = ROUTE_TITLES[location.pathname];
     if (matched) {
       document.title = matched;
     } else if (location.pathname.startsWith('/student/results/')) {
-      document.title = 'Forensic Exam Results | ProctorIQ';
+      document.title = 'Forensic Exam Results · ProctorIQ';
     } else if (location.pathname.startsWith('/styleguide')) {
-      document.title = 'UI Component Styleguide | ProctorIQ';
+      document.title = 'UI Component Styleguide · ProctorIQ';
     }
   }, [location.pathname]);
 
@@ -416,6 +418,12 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen h-dvh flex bg-transparent text-foreground overflow-x-hidden relative">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:px-3.5 focus:py-2 focus:rounded-xl focus:bg-accent focus:text-accent-foreground focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Dotted Grid Background */}
       <div className="fixed inset-0 bg-dotted-grid pointer-events-none z-0" aria-hidden="true" />
 
@@ -432,13 +440,13 @@ export function AppShell() {
       <motion.aside
         animate={{ width: isCollapsed ? 72 : 260 }}
         transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-        className="hidden lg:flex flex-col border-r border-border bg-surface dark:bg-[#0c0d14] h-dvh sticky top-0 shrink-0 z-40 select-none relative"
+        className="hidden lg:flex flex-col border-r border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl h-dvh sticky top-0 shrink-0 z-40 select-none relative shadow-sm"
       >
         {/* Border Edge Collapse / Expand Circular Toggle Button */}
         <button
           type="button"
           onClick={handleToggleCollapsed}
-          className="absolute -right-3.5 top-5 z-50 w-7 h-7 rounded-full border border-border bg-surface dark:bg-[#12131d] hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center shadow-md transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand cursor-pointer"
+          className="absolute -right-3.5 top-5 z-50 w-7 h-7 rounded-full border border-border bg-surface hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center shadow-md transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand cursor-pointer"
           title={isCollapsed ? 'Expand sidebar (260px)' : 'Collapse sidebar (72px)'}
           aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
@@ -446,10 +454,10 @@ export function AppShell() {
         </button>
 
         {/* Brand / Logo Header (h-16 = 64px) */}
-        <div className="h-16 flex items-center px-3.5 border-b border-border shrink-0">
+        <div className={`h-16 flex items-center border-b border-border shrink-0 ${isCollapsed ? 'px-2 justify-center' : 'px-3.5'}`}>
           <NavLink
             to="/home"
-            className={`flex items-center gap-3 group w-full overflow-hidden ${isCollapsed ? 'justify-center' : ''
+            className={`flex items-center gap-3 group w-full ${isCollapsed ? 'justify-center' : 'overflow-hidden'
               }`}
           >
             <Logo
@@ -463,7 +471,7 @@ export function AppShell() {
 
         {/* Operating Role Indicator (Expanded Only) */}
         {!isCollapsed && user && (
-          <div className="px-4 py-2.5 border-b border-border bg-surface-elevated/40 dark:bg-[#0c0d14] shrink-0">
+          <div className="px-4 py-2.5 border-b border-border bg-surface-2 shrink-0">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground font-medium">
                 Operating Role
@@ -557,7 +565,7 @@ export function AppShell() {
                       </NavLink>
 
                       {/* Interactive Hover Flyout Sub-menu (pointer-events enabled on hover) */}
-                      <div className="opacity-0 group-hover/navitem:opacity-100 group-hover/navitem:pointer-events-auto transition-opacity duration-150 absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[80] p-2 rounded-xl border border-border bg-surface dark:bg-[#12131d] text-foreground text-xs shadow-2xl pointer-events-none whitespace-nowrap min-w-[210px] max-h-[80vh] overflow-y-auto space-y-1 before:absolute before:-left-3.5 before:top-0 before:bottom-0 before:w-4 before:content-['']">
+                      <div className="opacity-0 group-hover/navitem:opacity-100 group-hover/navitem:pointer-events-auto transition-opacity duration-150 absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[80] p-2 rounded-xl border border-border bg-surface text-foreground text-xs shadow-2xl pointer-events-none whitespace-nowrap min-w-[210px] max-h-[80vh] overflow-y-auto space-y-1 before:absolute before:-left-3.5 before:top-0 before:bottom-0 before:w-4 before:content-['']">
                         <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-border font-semibold text-xs">
                           <span>{item.label}</span>
                           {item.badge !== undefined && (
@@ -730,7 +738,7 @@ export function AppShell() {
         </nav>
 
         {/* Footer Pinned to Bottom (mt-auto) */}
-        <div className={`mt-auto shrink-0 border-t border-border bg-surface dark:bg-[#0c0d14] ${isCollapsed ? 'p-2' : 'p-3'}`}>
+        <div className={`mt-auto shrink-0 border-t border-border bg-surface ${isCollapsed ? 'p-2' : 'p-3'}`}>
           <SidebarStatusCard isCollapsed={isCollapsed} />
         </div>
       </motion.aside>
@@ -752,7 +760,7 @@ export function AppShell() {
               top: styleguideFlyoutTop,
               left: isCollapsed ? 80 : 268,
             }}
-            className="fixed z-50 w-72 max-h-[70vh] flex flex-col rounded-2xl border border-border bg-surface dark:bg-[#12131d] shadow-2xl p-3 select-none"
+            className="fixed z-50 w-72 max-h-[70vh] flex flex-col rounded-2xl border border-border bg-surface shadow-2xl p-3 select-none"
           >
             {/* Flyout Header */}
             <div className="flex items-center justify-between pb-2 border-b border-border">
@@ -854,7 +862,7 @@ export function AppShell() {
       {/* ============================================================== */}
       <div ref={scrollContainerRef} className="flex-1 flex flex-col min-w-0 relative z-0 h-dvh overflow-y-auto">
         {/* Sticky Header with Defined z-30 scale */}
-        <header className="h-16 border-b border-border bg-surface/95 dark:bg-[#0c0d14]/95 backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 shrink-0">
+        <header className="h-16 border-b border-border bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 shrink-0">
           {/* Left: Mobile hamburger (<1024px) & Breadcrumbs */}
           <div className="flex items-center gap-3">
             <button
@@ -881,8 +889,12 @@ export function AppShell() {
                         ? 'Telemetry & Heatmap'
                         : location.pathname === '/admin/simulator'
                           ? 'Demo Simulator'
-                          : location.pathname === '/proctor'
-                            ? 'Live Monitor'
+                          : location.pathname.startsWith('/admin/students') || location.pathname.startsWith('/proctor/students')
+                            ? 'Student Audit'
+                            : location.pathname.startsWith('/recordings/')
+                              ? 'Recording Playback'
+                              : location.pathname === '/proctor'
+                                ? 'Live Monitor'
                             : location.pathname === '/proctor/audit'
                               ? 'Violation Audit'
                               : location.pathname === '/student'
@@ -1013,7 +1025,7 @@ export function AppShell() {
                   className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-full sm:mt-2 w-[calc(100vw-1.5rem)] sm:w-72 max-w-sm p-2.5"
                 >
                   {/* Top user card: avatar + full name + email + role & ID badges */}
-                  <div className="p-3 bg-surface-elevated/50 dark:bg-[#181926]/70 rounded-xl border border-border flex items-start gap-3">
+                  <div className="p-3 bg-surface-2 rounded-xl border border-border flex items-start gap-3">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-accent-from/20 to-accent-to/20 border border-brand/40 flex items-center justify-center font-bold text-sm text-foreground shrink-0 shadow-sm">
                       {user.fullName.charAt(0).toUpperCase()}
                     </div>
@@ -1086,6 +1098,21 @@ export function AppShell() {
                       </span>
                     </button>
 
+                    {/* 4. Global Reduce Effects Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => setReduceEffects(!reduceEffects)}
+                      className="w-full h-10 px-3 flex items-center justify-between rounded-xl text-xs font-medium text-foreground hover:bg-muted/80 transition-colors focus:outline-none focus:ring-2 focus:ring-brand text-left"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Zap className="w-4 h-4 text-muted-foreground shrink-0" />
+                        <span>Reduce Effects</span>
+                      </div>
+                      <span className="text-[10px] font-mono uppercase text-muted-foreground px-2 py-0.5 rounded border border-border bg-surface-elevated">
+                        {reduceEffects ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+
                     <div className="h-px bg-border/80 my-1.5 mx-1" />
 
                     {/* 4. Sign Out (Danger color, LogOut icon) */}
@@ -1117,7 +1144,7 @@ export function AppShell() {
         {/* ============================================================== */}
         {/* PAGE CONTENT WITH SKELETON SUSPENSE & ERROR BOUNDARY SAFETY    */}
         {/* ============================================================== */}
-        <main ref={mainContentRef} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto relative z-0">
+        <main id="main-content" ref={mainContentRef} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto relative z-0">
           <div key={location.pathname} className="route-enter w-full">
             <RouteErrorBoundary key={location.pathname}>
               <Suspense fallback={<PageSkeleton />}>
@@ -1144,7 +1171,7 @@ export function AppShell() {
               exit={{ x: -280 }}
               transition={{ type: 'spring', stiffness: 350, damping: 30 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-72 bg-surface dark:bg-[#0c0d14] border-r border-border p-5 flex flex-col justify-between h-dvh z-60 shadow-2xl relative"
+              className="w-72 bg-surface border-r border-border p-5 flex flex-col justify-between h-dvh z-60 shadow-2xl relative"
             >
               <div className="space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-border">

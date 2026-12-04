@@ -679,7 +679,7 @@ export function StudentExamPage() {
       {/* ============================================================== */}
       {/* MINIMAL TOP HUD BAR */}
       {/* ============================================================== */}
-      <header className="h-16 border-b border-border bg-surface/85 backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6">
+      <header className="h-16 border-b border-border bg-surface sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6">
         {/* Left: Exam title & Progress */}
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-brand/10 border border-brand/30 flex items-center justify-center text-brand shadow-sm flex-shrink-0">
@@ -921,7 +921,7 @@ export function StudentExamPage() {
                 className="space-y-6"
               >
                 {/* Question Header Card */}
-                <div className="p-6 sm:p-8 rounded-3xl border border-border bg-surface/90 backdrop-blur-xl shadow-layered-sm space-y-4">
+                <div className="p-6 sm:p-8 rounded-3xl border border-border bg-surface shadow-layered-sm space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-border font-mono text-xs text-muted-foreground">
                     <span className="text-brand font-bold tracking-wider">
                       QUESTION {currentIndex + 1} OF {questions.length}
@@ -963,10 +963,10 @@ export function StudentExamPage() {
                         }}
                         className={`w-full text-left p-4 sm:p-5 rounded-2xl border transition-all flex items-center justify-between gap-4 select-none ${
                           activeWarning !== null
-                            ? 'opacity-60 cursor-not-allowed border-border bg-surface/50 text-muted-foreground'
+                            ? 'opacity-60 cursor-not-allowed border-border bg-surface-2 text-muted-foreground'
                             : isSelected
                             ? 'border-brand bg-brand/10 shadow-sm text-foreground font-medium cursor-pointer'
-                            : 'border-border bg-surface/70 hover:border-brand/40 hover:bg-surface text-foreground cursor-pointer'
+                            : 'border-border bg-surface hover:border-brand/40 hover:bg-surface-2 text-foreground cursor-pointer'
                         }`}
                       >
                         <div className="flex items-center gap-3.5">
@@ -1015,7 +1015,7 @@ export function StudentExamPage() {
         {/* Right Column: Palette & Proctoring Telemetry HUD (4 cols) */}
         <div className="lg:col-span-4 space-y-6">
           {/* TrustRing Card */}
-          <div className="p-5 rounded-3xl border border-border bg-surface/90 backdrop-blur-xl shadow-layered-sm flex flex-col items-center justify-center text-center space-y-3">
+          <div className="p-5 rounded-3xl border border-border bg-surface shadow-layered-sm flex flex-col items-center justify-center text-center space-y-3">
             <div className="w-full flex items-center justify-between pb-2 border-b border-border">
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Integrity Index HUD
@@ -1036,7 +1036,7 @@ export function StudentExamPage() {
           </div>
 
           {/* Webcam Preview Thumbnail with LiveDot & Face OK Status */}
-          <div className="p-4 rounded-3xl border border-border bg-surface/90 backdrop-blur-xl shadow-layered-sm space-y-3">
+          <div className="p-4 rounded-3xl border border-border bg-surface shadow-layered-sm space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <LiveDot
@@ -1089,7 +1089,7 @@ export function StudentExamPage() {
           </div>
 
           {/* Question Palette Grid */}
-          <div className="p-5 rounded-3xl border border-border bg-surface/90 backdrop-blur-xl shadow-layered-sm space-y-4">
+          <div className="p-5 rounded-3xl border border-border bg-surface shadow-layered-sm space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-border">
               <span className="font-mono text-xs font-semibold text-foreground uppercase tracking-wider">
                 Question Palette
@@ -1146,7 +1146,7 @@ export function StudentExamPage() {
       {/* ============================================================== */}
       {/* FLOATING BOTTOM BAR FOR PREV / NEXT */}
       {/* ============================================================== */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3 rounded-2xl border border-border bg-surface/90 backdrop-blur-xl shadow-layered-md">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3 rounded-2xl border border-border bg-surface shadow-layered-md">
         <button
           type="button"
           disabled={currentIndex === 0}

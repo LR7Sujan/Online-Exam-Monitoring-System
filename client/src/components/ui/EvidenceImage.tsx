@@ -196,7 +196,7 @@ export function EvidenceImage({
     <>
       <div
         data-testid="evidence-image-container"
-        className={`evidence-image-wrapper relative overflow-hidden rounded-[12px] border border-border bg-[#0c0d12] dark:bg-[#090a0f] text-foreground flex items-center justify-center min-w-0 max-w-full ${enableLightbox ? 'group cursor-zoom-in' : ''
+        className={`evidence-image-wrapper relative overflow-hidden rounded-[12px] border border-border bg-surface-2 text-foreground flex items-center justify-center min-w-0 max-w-full ${enableLightbox ? 'group cursor-zoom-in' : ''
           } ${containerClassName}`}
         onClick={enableLightbox ? () => setIsLightboxOpen(true) : undefined}
         style={{
@@ -295,7 +295,7 @@ export function EvidenceImage({
             onClick={() => setIsLightboxOpen(false)}
           >
             <div
-              className="relative max-w-4xl w-full bg-surface dark:bg-[#11121c] border border-border rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5 text-foreground"
+              className="relative max-w-4xl w-full bg-surface border border-border rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5 text-foreground"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Lightbox Header */}

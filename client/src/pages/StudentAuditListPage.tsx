@@ -193,6 +193,7 @@ export function StudentAuditListPage() {
             <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0 hidden sm:block" />
             <select
               data-testid="filter-integrity-status"
+              aria-label="Filter by integrity status"
               value={integrityStatus}
               onChange={(e) => {
                 setIntegrityStatus(e.target.value as typeof integrityStatus);
@@ -211,6 +212,7 @@ export function StudentAuditListPage() {
           <div>
             <select
               data-testid="filter-attendance"
+              aria-label="Filter by attendance state"
               value={attendance}
               onChange={(e) => {
                 setAttendance(e.target.value as typeof attendance);
@@ -229,6 +231,7 @@ export function StudentAuditListPage() {
             <span className="text-[11px] text-muted-foreground whitespace-nowrap">Trust Range:</span>
             <input
               type="number"
+              aria-label="Minimum trust percentage"
               min="0"
               max="100"
               value={trustMin}
@@ -241,6 +244,7 @@ export function StudentAuditListPage() {
             <span className="text-muted-foreground text-xs">-</span>
             <input
               type="number"
+              aria-label="Maximum trust percentage"
               min="0"
               max="100"
               value={trustMax}
@@ -288,7 +292,7 @@ export function StudentAuditListPage() {
         />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-md">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-md" tabIndex={0} role="region" aria-label="Student audit table">
             <table className="w-full text-left text-xs text-foreground border-collapse" data-testid="student-audit-table">
               <thead>
                 <tr className="border-b border-border bg-surface-elevated/70 text-muted-foreground uppercase tracking-wider text-[11px]">

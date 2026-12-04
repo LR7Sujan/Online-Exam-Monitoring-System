@@ -23,3 +23,4 @@ export * from './OverlayPanel';
 export * from './ParticleBurst';
 export * from './FloatingInput';
 export * from './GlassPrimitives';
+export * from '../layout/PageHeader';

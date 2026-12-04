@@ -313,7 +313,7 @@ export function StudentDetailDrawer({ sessionId, onClose }: StudentDetailDrawerP
           animate={{ x: 0 }}
           exit={{ x: '100%' }}
           transition={{ type: 'spring', damping: 28, stiffness: 240 }}
-          className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface/98 backdrop-blur-2xl shadow-2xl overflow-hidden"
+          className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface shadow-2xl overflow-hidden"
         >
           {/* Drawer Top Bar */}
           <div className="flex items-center justify-between border-b border-border bg-surface-elevated/60 p-5">
@@ -646,7 +646,7 @@ export function StudentDetailDrawer({ sessionId, onClose }: StudentDetailDrawerP
                   Loading recording telemetry...
                 </div>
               ) : !recording ? (
-                <div className="py-5 text-center text-muted-foreground rounded-xl border border-dashed border-border bg-surface/50">
+                <div className="py-5 text-center text-muted-foreground rounded-xl border border-dashed border-border bg-surface-2">
                   <Video className="w-6 h-6 mx-auto mb-1 text-muted-foreground/40" />
                   <span>No recording stream available for this session</span>
                 </div>
@@ -792,7 +792,7 @@ export function StudentDetailDrawer({ sessionId, onClose }: StudentDetailDrawerP
                       <div
                         key={`audit-log-${log.log_id ?? idx}-${idx}`}
                         className={`rounded-xl border p-3 transition-colors ${isDismissed
-                          ? 'border-border bg-surface/50 opacity-60'
+                          ? 'border-border bg-surface-2 opacity-60'
                           : 'border-border bg-surface'
                           }`}
                       >
