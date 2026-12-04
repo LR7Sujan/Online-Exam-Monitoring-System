@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthLayout } from '../components/layout/AuthLayout';
+import { RoleSegmentedControl } from '../components/auth/RoleSegmentedControl';
 import { FloatingInput } from '../components/ui/FloatingInput';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { api } from '../lib/api';
@@ -217,12 +218,12 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
 
     if (isDbDown) {
       setDbUnavailable(true);
-      setGeneralError('The service is starting or temporarily unavailable. Please try again.');
+      setGeneralError('The service is temporarily unavailable. Please try again.');
     } else {
       setDbUnavailable(false);
       // Clean user message: prevent any raw tech strings leaking
       const sanitized = /ECONNREFUSED|127\.0\.0\.1|3306|sqlstate|mysql/i.test(rawMsg)
-        ? 'The service is starting or temporarily unavailable. Please try again.'
+        ? 'The service is temporarily unavailable. Please try again.'
         : rawMsg || defaultFallback;
       setGeneralError(sanitized);
     }
@@ -288,7 +289,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="rounded-3xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-2xl p-5 sm:p-6 shadow-layered-lg shadow-black/20 dark:shadow-black/40 space-y-3.5 relative overflow-hidden"
+        className="rounded-3xl border border-border bg-[color-mix(in_srgb,var(--surface)_94%,transparent)] backdrop-blur-2xl p-5 shadow-layered-lg shadow-black/20 dark:shadow-black/40 space-y-3 relative overflow-hidden"
       >
         {/* Top ambient highlight line */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-from via-accent-via to-accent-to" />
@@ -298,7 +299,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
           <button
             type="button"
             onClick={() => handleTabSwitch('signin')}
-            className={`relative py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer ${
+            className={`relative min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer ${
               activeTab === 'signin'
                 ? 'text-accent-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -317,7 +318,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
           <button
             type="button"
             onClick={() => handleTabSwitch('register')}
-            className={`relative py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer ${
+            className={`relative min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer ${
               activeTab === 'register'
                 ? 'text-accent-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -335,30 +336,20 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
         </div>
 
         {/* Card Header */}
-        <div className="flex items-start justify-between pt-0.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-brand/30 bg-brand/10 text-brand shadow-sm">
-              {activeTab === 'signin' ? <KeyRound className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-            </div>
-            <div>
-              <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-1.5 leading-tight">
-                {activeTab === 'signin' ? 'Welcome back' : 'Create Account'}
-              </h2>
-              <p className="text-[11px] text-muted-foreground leading-tight">
-                {activeTab === 'signin' ? (
-                  <>
-                    <span className="font-semibold text-foreground">ProctorIQ Access</span> — Sign in to console
-                  </>
-                ) : (
-                  'Candidate Self-Registration (STUDENT)'
-                )}
-              </p>
-            </div>
+        <div className="flex items-center gap-2.5 pt-0.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-brand/30 bg-brand/10 text-brand shadow-sm shrink-0">
+            {activeTab === 'signin' ? <KeyRound className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
           </div>
-
-          <span className="text-[11px] px-2 py-0.5 rounded-md bg-surface-elevated border border-border text-muted-foreground font-medium">
-            {activeTab === 'signin' ? 'Signed session' : 'Student registration'}
-          </span>
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-foreground leading-tight">
+              {activeTab === 'signin' ? 'Welcome back' : 'Create Account'}
+            </h2>
+            <p className="text-xs text-muted-foreground leading-tight">
+              {activeTab === 'signin'
+                ? 'Sign in to your ProctorIQ workspace'
+                : 'Register a candidate account'}
+            </p>
+          </div>
         </div>
 
         {/* General Error Alert */}
@@ -366,10 +357,12 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
           {generalError && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
+              animate={{ opacity: 1, height: 'auto', x: [0, -5, 5, -3, 3, 0] }}
               exit={{ opacity: 0, height: 0 }}
-              className="flex items-center justify-between gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-200"
+              transition={{ duration: 0.28 }}
+              className="flex items-center justify-between gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200"
               role="alert"
+              aria-live="polite"
             >
               <div className="flex items-start gap-2 min-w-0">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
@@ -402,38 +395,13 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
           <div className="space-y-3">
             {/* Role Selection Tabs */}
             <div className="space-y-1">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-semibold">
-                SELECT OPERATOR ROLE
+              <div className="text-[11px] font-medium text-muted-foreground">
+                Select role
               </div>
-              <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-surface-elevated border border-border">
-                {(['ADMIN', 'PROCTOR', 'STUDENT'] as RoleTab[]).map((role) => {
-                  const isActive = activeRole === role;
-                  const demo = ROLE_DEMOS[role];
-                  return (
-                    <button
-                      key={role}
-                      type="button"
-                      onClick={() => handleRoleTabClick(role)}
-                      className={`relative py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer ${
-                        isActive
-                          ? 'text-accent-foreground shadow-sm'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.div
-                          layoutId="activeRoleTabPill"
-                          className="absolute inset-0 rounded-lg bg-gradient-to-r from-accent-from via-accent-via to-accent-to"
-                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                        />
-                      )}
-                      <span className="relative z-10 flex items-center justify-center gap-1">
-                        {demo.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <RoleSegmentedControl
+                value={activeRole}
+                onChange={handleRoleTabClick}
+              />
             </div>
 
             {/* Login Form */}
@@ -475,7 +443,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors"
+                      className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1 -mr-1.5 sm:mr-0 rounded-md text-muted-foreground hover:text-foreground transition-colors"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -501,7 +469,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
 
                 <Link
                   to="/forgot-password"
-                  className="text-[11px] font-medium text-brand hover:underline focus:outline-none focus:ring-2 focus:ring-brand/40 focus:ring-offset-1 rounded transition-colors"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center text-[11px] font-medium text-brand hover:underline focus:outline-none focus:ring-2 focus:ring-brand/40 focus:ring-offset-1 rounded transition-colors"
                 >
                   Forgot password?
                 </Link>
@@ -511,7 +479,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-accent hover:bg-accent/90 active:scale-[0.99] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full min-h-[44px] mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-accent hover:bg-accent/90 active:scale-[0.99] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? (
                   <span className="inline-flex items-center gap-2">
@@ -743,7 +711,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-md shadow-accent/20 hover:shadow-lg hover:shadow-accent/30 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-[44px] mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-md shadow-accent/20 hover:shadow-lg hover:shadow-accent/30 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <span className="inline-flex items-center gap-2">

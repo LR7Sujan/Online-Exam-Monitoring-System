@@ -349,6 +349,79 @@
   scroll-behavior: auto !important;
 }
 
+@keyframes authScreenReveal {
+  from {
+    opacity: 0.01;
+    clip-path: inset(0 0 6% 0 round 20px);
+  }
+
+  to {
+    opacity: 1;
+    clip-path: none;
+  }
+}
+
+.auth-screen-enter {
+  animation: authScreenReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes avFloatPanels {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes avFloatLaptop {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.5px); }
+}
+
+@keyframes avOrbitRings {
+  0%, 100% { transform: rotate(-1.2deg) scale(1); }
+  50% { transform: rotate(1.2deg) scale(1.012); }
+}
+
+@keyframes avShieldSweep {
+  0%, 72% { transform: translateX(-70px); opacity: 0; }
+  84% { opacity: 0.55; }
+  100% { transform: translateX(85px); opacity: 0; }
+}
+
+.av-animated #av-panels {
+  animation: avFloatPanels 6.5s ease-in-out infinite;
+}
+
+.av-animated #av-laptop {
+  animation: avFloatLaptop 7.5s ease-in-out 0.6s infinite;
+}
+
+.av-animated #av-rings {
+  transform-origin: 320px 156px;
+  animation: avOrbitRings 12s ease-in-out infinite;
+}
+
+.av-animated #av-shield-sweep {
+  animation: avShieldSweep 7s ease-in-out infinite;
+}
+
+.av-paused * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-screen-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    clip-path: none !important;
+  }
+
+  .av-animated #av-panels,
+  .av-animated #av-laptop,
+  .av-animated #av-rings,
+  .av-animated #av-shield-sweep {
+    animation: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   *,

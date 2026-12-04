@@ -107,26 +107,38 @@ function readThemePalette(resolvedTheme: 'light' | 'dark'): {
 
   if (resolvedTheme === 'light') {
     return {
-      color1: getVar('--background', 'rgb(245, 247, 250)'),
-      color2: 'rgb(219, 234, 254)',
-      color3: 'rgb(207, 250, 254)',
-      bgColor: getVar('--background', 'rgb(245, 247, 250)'),
+      color1: getVar('--background', '#F5F7FA'),
+      color2: '#DBEAFE',
+      color3: '#E0E7FF',
+      bgColor: getVar('--background', '#F5F7FA'),
     };
   }
 
   return {
-    color1: getVar('--background', 'rgb(5, 8, 16)'),
-    color2: getVar('--primary', 'rgb(37, 99, 235)'),
-    color3: getVar('--accent-to', 'rgb(6, 182, 212)'),
-    bgColor: getVar('--background', 'rgb(5, 8, 16)'),
+    color1: getVar('--background', '#050810'),
+    color2: '#2563EB',
+    color3: '#06B6D4',
+    bgColor: getVar('--background', '#050810'),
   };
 }
 
 const SCRIM_OPACITY: Record<AuroraIntensity, { dark: string; light: string }> = {
-  cinematic: { dark: 'bg-background/45', light: 'bg-background/72' },
-  ambient: { dark: 'bg-background/70', light: 'bg-background/82' },
-  subtle: { dark: 'bg-background/85', light: 'bg-background/90' },
-  focus: { dark: 'bg-background/95', light: 'bg-background/96' },
+  cinematic: {
+    dark: 'bg-[color-mix(in_srgb,var(--background)_45%,transparent)]',
+    light: 'bg-[color-mix(in_srgb,var(--background)_68%,transparent)]',
+  },
+  ambient: {
+    dark: 'bg-[color-mix(in_srgb,var(--background)_70%,transparent)]',
+    light: 'bg-[color-mix(in_srgb,var(--background)_82%,transparent)]',
+  },
+  subtle: {
+    dark: 'bg-[color-mix(in_srgb,var(--background)_85%,transparent)]',
+    light: 'bg-[color-mix(in_srgb,var(--background)_90%,transparent)]',
+  },
+  focus: {
+    dark: 'bg-[color-mix(in_srgb,var(--background)_95%,transparent)]',
+    light: 'bg-[color-mix(in_srgb,var(--background)_96%,transparent)]',
+  },
 };
 
 export interface AuroraBackgroundProps {
@@ -153,6 +165,7 @@ export function AuroraProvider({ children }: { children: React.ReactNode }) {
   const [contextLost, setContextLost] = useState(false);
   const [lowPower, setLowPower] = useState<boolean>(() => isLowPowerOrMobile());
   const [hasWebGL] = useState<boolean>(() => detectWebGLSupport());
+  const [shaderReady, setShaderReady] = useState<boolean>(false);
 
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -200,8 +213,23 @@ export function AuroraProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, [reducedMotion, hasWebGL, contextLost, lowPower, intensity, tabHidden, offscreen]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    type IdleWin = Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const w = window as IdleWin;
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => setShaderReady(true), { timeout: 300 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => setShaderReady(true), 120);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const shouldRenderWebGL =
-    !reducedMotion && hasWebGL && !contextLost && !lowPower && intensity !== 'focus';
+    shaderReady && !reducedMotion && hasWebGL && !contextLost && !lowPower && intensity !== 'focus';
   const shouldAnimate = shouldRenderWebGL && !tabHidden && !offscreen;
 
   const palette = useMemo(
@@ -274,7 +302,7 @@ export function AuroraProvider({ children }: { children: React.ReactNode }) {
               animate={shouldAnimate ? 'on' : 'off'}
               uSpeed={speedByIntensity[intensity]}
               uStrength={strengthByIntensity[intensity]}
-              grain={resolvedTheme === 'dark' && (intensity === 'cinematic' || intensity === 'ambient') ? 'on' : 'off'}
+              grain="off"
               onContextLost={handleContextLost}
               onContextRestored={handleContextRestored}
             />

@@ -1,7 +1,7 @@
 import { Compass, Home } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { AuthLayout } from '../components/layout/AuthLayout';
 import { NeonButton } from '../components/ui/NeonButton';
-import { Logo } from '../components/aurora/Logo';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 export function NotFoundPage() {
@@ -9,11 +9,9 @@ export function NotFoundPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-transparent flex flex-col items-center justify-center p-6 text-center select-none">
-      <div className="max-w-md w-full p-8 rounded-3xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-2xl shadow-layered-lg space-y-6">
-        <div className="flex justify-center">
-          <Logo variant="static" size="md" />
-        </div>
+    <AuthLayout>
+      <div className="rounded-3xl border border-border bg-[color-mix(in_srgb,var(--surface)_94%,transparent)] backdrop-blur-2xl p-6 sm:p-7 shadow-layered-lg text-center space-y-5 relative overflow-hidden">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-from via-accent-via to-accent-to" />
 
         <div className="w-12 h-12 rounded-2xl border border-border bg-surface-2 flex items-center justify-center mx-auto text-muted-foreground">
           <Compass className="w-6 h-6" />
@@ -23,15 +21,15 @@ export function NotFoundPage() {
           <span className="font-mono text-xs font-semibold uppercase tracking-widest text-accent">
             404 · Not Found
           </span>
-          <h1 className="text-2xl font-bold text-foreground tracking-tight">
+          <h2 className="text-2xl font-bold text-foreground tracking-tight">
             Page not found
-          </h1>
+          </h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
             The page you requested does not exist or has been moved.
           </p>
         </div>
 
-        <div className="pt-2">
+        <div className="pt-1">
           <NeonButton
             variant="primary"
             size="md"
@@ -43,7 +41,7 @@ export function NotFoundPage() {
           </NeonButton>
         </div>
       </div>
-    </div>
+    </AuthLayout>
   );
 }
 
