@@ -5,7 +5,7 @@ import { mediaSession } from '../proctoring/mediaSession';
 interface AuthState {
   token: string | null;
   user: AuthUser | null;
-  setAuth: (token: string, user: AuthUser) => void;
+  setAuth: (token: string, user: AuthUser, rememberMe?: boolean) => void;
   logout: () => void;
 }
 
@@ -26,7 +26,7 @@ function loadInitialAuth(): { token: string | null; user: AuthUser | null } {
       }
     }
 
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return { token: null, user: null };
     const parsed = JSON.parse(raw) as { token?: string; user?: AuthUser };
     if (parsed.token && parsed.user) {
@@ -43,13 +43,21 @@ const initial = loadInitialAuth();
 export const useAuthStore = create<AuthState>((set) => ({
   token: initial.token,
   user: initial.user,
-  setAuth: (token, user) => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token, user }));
+  setAuth: (token, user, rememberMe = true) => {
+    const serialized = JSON.stringify({ token, user });
+    if (rememberMe) {
+      localStorage.setItem(STORAGE_KEY, serialized);
+      sessionStorage.removeItem(STORAGE_KEY);
+    } else {
+      sessionStorage.setItem(STORAGE_KEY, serialized);
+      localStorage.removeItem(STORAGE_KEY);
+    }
     set({ token, user });
   },
   logout: () => {
     mediaSession.stopAll();
     localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
     set({ token: null, user: null });
   },
 }));

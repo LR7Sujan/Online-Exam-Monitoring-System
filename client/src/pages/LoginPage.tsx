@@ -205,32 +205,71 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
   const [dbUnavailable, setDbUnavailable] = useState(false);
 
   const handleAuthError = (err: unknown, defaultFallback: string) => {
-    console.error('[LoginPage Auth Error]:', err);
     const apiErr = err as { code?: string; status?: number; message?: string };
+    const code = apiErr?.code ?? '';
+    const status = apiErr?.status ?? 0;
     const rawMsg = apiErr?.message ?? (err instanceof Error ? err.message : '');
 
-    const isDbDown =
-      apiErr?.code === 'DB_UNAVAILABLE' ||
-      apiErr?.status === 503 ||
-      /ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EHOSTUNREACH|closed state|Network Error|failed to fetch|database|connect/i.test(
-        rawMsg
-      );
-
-    if (isDbDown) {
+    if (code === 'DB_UNAVAILABLE') {
       setDbUnavailable(true);
-      setGeneralError('The service is temporarily unavailable. Please try again.');
-    } else {
-      setDbUnavailable(false);
-      // Clean user message: prevent any raw tech strings leaking
-      const sanitized = /ECONNREFUSED|127\.0\.0\.1|3306|sqlstate|mysql/i.test(rawMsg)
-        ? 'The service is temporarily unavailable. Please try again.'
-        : rawMsg || defaultFallback;
-      setGeneralError(sanitized);
+      setGeneralError('The database is temporarily unavailable. Please try again in a moment.');
+      return;
     }
+
+    if (code === 'BACKEND_UNAVAILABLE' || status === 502 || status === 503 || status === 504) {
+      setDbUnavailable(true);
+      setGeneralError('The authentication server is temporarily unavailable. Please try again.');
+      return;
+    }
+
+    if (code === 'NETWORK_ERROR' || /Network Error|failed to fetch/i.test(rawMsg)) {
+      setDbUnavailable(true);
+      setGeneralError('Unable to connect to the server. Please check your network connection and try again.');
+      return;
+    }
+
+    if (code === 'REQUEST_TIMEOUT' || status === 408 || /timeout|aborted/i.test(rawMsg)) {
+      setDbUnavailable(true);
+      setGeneralError('The request timed out. Please try again.');
+      return;
+    }
+
+    setDbUnavailable(false);
+
+    if (code === 'INVALID_CREDENTIALS' || status === 401) {
+      setGeneralError('Invalid email or password. Please check your credentials and try again.');
+      return;
+    }
+
+    if (code === 'ACCOUNT_DISABLED' || code === 'ACCOUNT_LOCKED') {
+      setGeneralError('This account is locked or deactivated. Contact your administrator.');
+      return;
+    }
+
+    if (code === 'RATE_LIMIT_EXCEEDED' || status === 429) {
+      setGeneralError('Too many authentication attempts. Please wait a few minutes and try again.');
+      return;
+    }
+
+    if (code === 'FORBIDDEN' || code === 'ROLE_MISMATCH' || status === 403) {
+      setGeneralError('Your account does not have permission to sign in with this role.');
+      return;
+    }
+
+    if (status >= 500 || code === 'INTERNAL_SERVER_ERROR') {
+      setGeneralError('An unexpected server error occurred. Please try again.');
+      return;
+    }
+
+    const sanitized = /ECONNREFUSED|127\.0\.0\.1|3306|sqlstate|mysql|stack/i.test(rawMsg)
+      ? defaultFallback
+      : rawMsg || defaultFallback;
+    setGeneralError(sanitized);
   };
 
   const handleSignInSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setGeneralError(null);
     setDbUnavailable(false);
 
@@ -242,7 +281,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
         email,
         password,
       });
-      setAuth(data.token, data.user);
+      setAuth(data.token, data.user, rememberMe);
       navigate('/home');
     } catch (err) {
       handleAuthError(err, 'Authentication failed.');
@@ -253,6 +292,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
 
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setGeneralError(null);
     setDbUnavailable(false);
 
@@ -265,7 +305,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
         email: regEmail.trim(),
         password: regPassword,
       });
-      setAuth(data.token, data.user);
+      setAuth(data.token, data.user, true);
       navigate('/home');
     } catch (err) {
       handleAuthError(err, 'Registration failed.');
@@ -276,8 +316,10 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
 
   const handleRoleTabClick = (role: RoleTab) => {
     setActiveRole(role);
-    setEmail(ROLE_DEMOS[role].email);
-    setPassword('ProctorIQ#2026');
+    if (!import.meta.env.PROD) {
+      setEmail(ROLE_DEMOS[role].email);
+      setPassword('ProctorIQ#2026');
+    }
     setEmailError(null);
     setPasswordError(null);
     setGeneralError(null);
@@ -360,17 +402,18 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
               animate={{ opacity: 1, height: 'auto', x: [0, -5, 5, -3, 3, 0] }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.28 }}
-              className="flex items-center justify-between gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200"
+              className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-200 overflow-hidden"
               role="alert"
               aria-live="polite"
             >
               <div className="flex items-start gap-2 min-w-0">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
-                <span className="leading-relaxed">{generalError}</span>
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                <span className="leading-snug line-clamp-2">{generalError}</span>
               </div>
               {dbUnavailable && (
                 <button
                   type="button"
+                  disabled={loading}
                   onClick={(e) => {
                     if (activeTab === 'signin') {
                       handleSignInSubmit(e as unknown as FormEvent);
@@ -378,7 +421,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                       handleRegisterSubmit(e as unknown as FormEvent);
                     }
                   }}
-                  className="shrink-0 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-600 dark:text-rose-200 border border-rose-500/30 transition-colors flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-600 dark:text-rose-200 border border-rose-500/30 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className="w-3 h-3" />
                   Retry
@@ -413,7 +456,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                   autoFocus
                   autoComplete="email"
                   required
-                  label="Operator Identity (Email)"
+                  label="Email address"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
@@ -432,7 +475,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
-                  label="Credential (Password)"
+                  label="Password"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -488,7 +531,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                   </span>
                 ) : (
                   <>
-                    <span>Authenticate & Enter Console</span>
+                    <span>Sign in</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </>
                 )}

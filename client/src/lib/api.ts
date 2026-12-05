@@ -79,28 +79,47 @@ axiosInstance.interceptors.response.use(
       }
     }
 
-    const isNetworkOrTimeout =
+    const errorData = error.response?.data as ApiEnvelope<unknown> | undefined;
+    const rawStatus = error.response?.status;
+    const serverCode = errorData?.error?.code;
+
+    const isTimeout =
       error.code === 'ECONNABORTED' ||
-      error.code === 'ERR_NETWORK' ||
       error.code === 'ERR_CANCELED' ||
       error.name === 'CanceledError' ||
-      error.message?.includes('Network Error') ||
       error.message?.includes('timeout') ||
-      error.message?.includes('aborted') ||
-      error.response?.status === 502 ||
-      error.response?.status === 503 ||
-      error.response?.status === 504;
+      error.message?.includes('aborted');
 
-    const errorData = error.response?.data as ApiEnvelope<unknown> | undefined;
-    const code = isNetworkOrTimeout
-      ? 'SERVER_UNREACHABLE'
-      : (errorData?.error?.code ?? error.code ?? 'REQUEST_FAILED');
+    const isNetworkFailure =
+      !error.response &&
+      (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error') || !isTimeout);
 
-    let message = isNetworkOrTimeout
-      ? 'The server is not reachable. Check that the API and MySQL are running'
-      : (errorData?.error?.message ?? error.message ?? 'An unexpected error occurred');
+    const isDbUnavailable = rawStatus === 503 && serverCode === 'DB_UNAVAILABLE';
+    const isBackendUnavailable =
+      !isDbUnavailable && (rawStatus === 502 || rawStatus === 503 || rawStatus === 504);
 
-    const status = isNetworkOrTimeout ? (error.response?.status ?? 503) : (error.response?.status ?? 500);
+    let code = serverCode ?? error.code ?? 'REQUEST_FAILED';
+    let message = errorData?.error?.message ?? error.message ?? 'An unexpected error occurred';
+    let status = rawStatus ?? 500;
+
+    if (isTimeout) {
+      code = 'REQUEST_TIMEOUT';
+      message = 'The request timed out. Please try again.';
+      status = 408;
+    } else if (isNetworkFailure) {
+      code = 'NETWORK_ERROR';
+      message = 'Unable to connect to the server. Please check your network connection and try again.';
+      status = 0;
+    } else if (isDbUnavailable) {
+      code = 'DB_UNAVAILABLE';
+      message = 'The database is temporarily unavailable. Please try again in a moment.';
+      status = 503;
+    } else if (isBackendUnavailable) {
+      code = 'BACKEND_UNAVAILABLE';
+      message = 'The authentication server is temporarily unavailable. Please try again.';
+      status = rawStatus ?? 503;
+    }
+
     const details = errorData?.data ?? errorData?.error?.details;
 
     // Surface field validation error if available
