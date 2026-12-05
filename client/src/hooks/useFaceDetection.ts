@@ -9,10 +9,14 @@ import {
   type DetectionResult,
 } from '../utils/faceDetector';
 import { mediaSession } from '../proctoring/mediaSession';
+import { DETECTOR_HEARTBEAT_STALE_MS, type SensorHealth } from '../proctoring/sensorHealth';
+
+import type { CameraIssueReason } from '../components/student/CameraDeniedBlocker';
 
 interface UseFaceDetectionOptions {
   enabled?: boolean;
   isPaused?: boolean;
+  onSensorDrop?: (device: 'camera' | 'microphone') => void;
   onViolation?: (
     code: 'NO_FACE' | 'MULTIPLE_FACES',
     evidenceMeta: Record<string, unknown>,
@@ -23,6 +27,7 @@ interface UseFaceDetectionOptions {
 export function useFaceDetection({
   enabled = true,
   isPaused = false,
+  onSensorDrop,
   onViolation,
 }: UseFaceDetectionOptions = {}) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -31,12 +36,16 @@ export function useFaceDetection({
 
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [cameraDenied, setCameraDenied] = useState<boolean>(false);
+  const [cameraIssueReason, setCameraIssueReason] = useState<CameraIssueReason>('permission_denied');
   const [deniedDevice, setDeniedDevice] = useState<'camera' | 'microphone' | 'both'>('camera');
   const [faceCount, setFaceCount] = useState<number>(1);
   const [faceOk, setFaceOk] = useState<boolean>(true);
   const [statusText, setStatusText] = useState<string>('Face OK');
   const [consecutiveNoFaceSeconds, setConsecutiveNoFaceSeconds] = useState<number>(0);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [lastFaceSampleAt, setLastFaceSampleAt] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const startedAtRef = useRef<number>(Date.now());
 
   // Mutable refs for tracking in the staggered 300ms interval without closure capture issues
   const consecutiveRef = useRef<number>(0);
@@ -45,6 +54,8 @@ export function useFaceDetection({
   const multiFaceTrackerRef = useRef<MultiFaceTracker>(new MultiFaceTracker(5));
   const onViolationRef = useRef(onViolation);
   onViolationRef.current = onViolation;
+  const onSensorDropRef = useRef(onSensorDrop);
+  onSensorDropRef.current = onSensorDrop;
 
   // Reset trackers when detection is paused by warning gate
   useEffect(() => {
@@ -68,6 +79,8 @@ export function useFaceDetection({
   // Camera & Microphone start / restart logic
   const startCamera = useCallback(async () => {
     mediaSession.startSession();
+    startedAtRef.current = Date.now();
+    setLastFaceSampleAt(null);
     setCameraDenied(false);
 
     try {
@@ -75,50 +88,59 @@ export function useFaceDetection({
         throw new Error('navigator.mediaDevices.getUserMedia unavailable');
       }
 
-      // Stop any existing tracks
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-      }
+      // Reuse primaryStream handed off from PreExamChecklistModal if live
+      const existingPrimary = mediaSession.getPrimaryStream();
+      const hasLiveVideo = existingPrimary?.getVideoTracks().some((t) => t.readyState === 'live') ?? false;
+      const hasLiveAudio = existingPrimary?.getAudioTracks().some((t) => t.readyState === 'live') ?? false;
 
-      const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          facingMode: 'user',
-        },
-        audio: true,
-      });
+      const mediaStream =
+        existingPrimary && hasLiveVideo && hasLiveAudio
+          ? existingPrimary
+          : await navigator.mediaDevices.getUserMedia({
+              video: {
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+                facingMode: 'user',
+              },
+              audio: true,
+            });
 
-      // StrictMode cancellation or unmount check
+      // StrictMode cancellation or unmount check (only stop newly created stream, never shared primary)
       if (isCancelledRef.current || !enabled || mediaSession.isSessionStopped()) {
-        mediaStream.getTracks().forEach((t) => t.stop());
+        if (!existingPrimary || mediaStream !== existingPrimary) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+        }
         return;
       }
 
       streamRef.current = mediaStream;
       setStream(mediaStream);
-      mediaSession.registerStream(mediaStream);
+      mediaSession.setPrimaryStream(mediaStream);
 
       // Handle optical track ending mid-exam (unplugged, disabled, hardware disconnect)
       mediaStream.getVideoTracks().forEach((track) => {
         const handleEnded = () => {
+          if (mediaSession.isSessionStopped()) return;
           setCameraActive(false);
+          setCameraIssueReason('sensor_dropped');
           setCameraDenied(true);
           setDeniedDevice('camera');
+          onSensorDropRef.current?.('camera');
         };
         track.onended = handleEnded;
-        track.addEventListener('ended', handleEnded);
       });
 
       // Handle microphone track ending mid-exam
       mediaStream.getAudioTracks().forEach((track) => {
         const handleEnded = () => {
+          if (mediaSession.isSessionStopped()) return;
           setCameraActive(false);
+          setCameraIssueReason('sensor_dropped');
           setCameraDenied(true);
           setDeniedDevice('microphone');
+          onSensorDropRef.current?.('microphone');
         };
         track.onended = handleEnded;
-        track.addEventListener('ended', handleEnded);
       });
 
       if (videoRef.current) {
@@ -133,95 +155,51 @@ export function useFaceDetection({
 
       console.warn('[FaceDetection] Camera / microphone initialization issue:', err);
       const error = err as { name?: string; message?: string };
+      const errName = error?.name ?? '';
       const errStr = String(err).toLowerCase();
 
+      setCameraActive(false);
+      setCameraDenied(true);
+
       if (
-        error?.name === 'NotAllowedError' ||
-        error?.name === 'PermissionDeniedError' ||
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        errName === 'SecurityError' ||
         errStr.includes('permission') ||
         errStr.includes('denied')
       ) {
-        setCameraDenied(true);
-        setCameraActive(false);
-        if (errStr.includes('audio') || errStr.includes('mic')) {
-          setDeniedDevice('microphone');
-        } else if (errStr.includes('video') || errStr.includes('camera')) {
-          setDeniedDevice('camera');
-        } else {
-          setDeniedDevice('both');
-        }
-        return;
+        setCameraIssueReason('permission_denied');
+      } else if (
+        errName === 'NotReadableError' ||
+        errName === 'TrackStartError' ||
+        errName === 'AbortError'
+      ) {
+        setCameraIssueReason('device_busy');
+      } else {
+        setCameraIssueReason('not_found');
       }
 
-      // Synthetic fallback stream for headless/test environments
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 320;
-        canvas.height = 240;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = '#0F172A';
-          ctx.fillRect(0, 0, 320, 240);
-          ctx.fillStyle = '#F87171';
-          ctx.beginPath();
-          ctx.arc(160, 120, 50, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        const canvasWithCapture = canvas as HTMLCanvasElement & { captureStream?(fps?: number): MediaStream };
-        const capture = canvasWithCapture.captureStream?.(10);
-        if (capture && videoRef.current) {
-          // Add synthetic audio track if Web Audio API is available
-          try {
-            const AudioContextClass =
-              window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-            if (AudioContextClass) {
-              const audioCtx = new AudioContextClass();
-              mediaSession.registerAudioContext(audioCtx);
-              const osc = audioCtx.createOscillator();
-              const dest = audioCtx.createMediaStreamDestination();
-              osc.connect(dest);
-              osc.start();
-              dest.stream.getAudioTracks().forEach((t) => capture.addTrack(t));
-            }
-          } catch {
-            // Synthetic audio track fallback ignored in mock tests
-          }
-
-          streamRef.current = capture;
-          setStream(capture);
-          mediaSession.registerStream(capture);
-          mediaSession.registerVideo(videoRef.current);
-          videoRef.current.srcObject = capture;
-          await videoRef.current.play().catch(() => { });
-          setCameraActive(true);
-          setCameraDenied(false);
-        } else {
-          setCameraActive(false);
-        }
-      } catch {
-        setCameraActive(false);
+      if (errStr.includes('audio') || errStr.includes('mic')) {
+        setDeniedDevice('microphone');
+      } else if (errStr.includes('video') || errStr.includes('camera')) {
+        setDeniedDevice('camera');
+      } else {
+        setDeniedDevice('both');
       }
     }
   }, [enabled]);
 
-  // Mount camera
+  // Mount camera (do NOT call mediaSession.stopAll() on StrictMode unmount; StudentExamPage owns stopAll)
   useEffect(() => {
     isCancelledRef.current = false;
     if (enabled) {
       startCamera();
     } else {
-      mediaSession.stopAll();
       setCameraActive(false);
     }
 
     return () => {
       isCancelledRef.current = true;
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
-      mediaSession.stopAll();
     };
   }, [startCamera, enabled]);
 
@@ -250,6 +228,7 @@ export function useFaceDetection({
       isRunning = true;
       try {
         const result: DetectionResult = await detectFacesInVideo(video);
+      setLastFaceSampleAt(Date.now());
         const count = result.faceCount;
 
         setFaceCount(count);
@@ -369,13 +348,63 @@ export function useFaceDetection({
     };
   }, [enabled, cameraActive, cameraDenied, isPaused]);
 
+  // 1s heartbeat staleness ticker so sensor states transition within 3s
+  useEffect(() => {
+    if (!enabled) return;
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [enabled]);
+
+  const hasLiveVideoTrack =
+    Boolean(stream?.getVideoTracks().some((t) => t.readyState === 'live')) && cameraActive && !cameraDenied;
+
+  const cameraHealth: SensorHealth = !enabled
+    ? { state: 'unavailable', reason: 'Session inactive' }
+    : cameraDenied
+    ? {
+        state: 'unavailable',
+        reason:
+          cameraIssueReason === 'permission_denied'
+            ? 'Camera permission blocked'
+            : cameraIssueReason === 'device_busy'
+            ? 'Camera in use by another app'
+            : cameraIssueReason === 'sensor_dropped'
+            ? 'Camera disconnected mid-exam'
+            : 'No camera device detected',
+      }
+    : !hasLiveVideoTrack
+    ? nowTick - startedAtRef.current < DETECTOR_HEARTBEAT_STALE_MS
+      ? { state: 'starting', reason: 'Initializing camera stream' }
+      : { state: 'unavailable', reason: 'Camera stream offline' }
+    : isPaused
+    ? { state: 'paused', reason: 'Paused during active warning' }
+    : { state: 'active', reason: 'Live camera stream active' };
+
+  const faceFresh =
+    lastFaceSampleAt !== null && nowTick - lastFaceSampleAt <= DETECTOR_HEARTBEAT_STALE_MS;
+
+  const faceHealth: SensorHealth = !hasLiveVideoTrack
+    ? cameraHealth.state === 'starting'
+      ? { state: 'starting', reason: 'Waiting for camera stream' }
+      : { state: 'unavailable', reason: cameraHealth.reason }
+    : isPaused
+    ? { state: 'paused', reason: 'Paused during active warning' }
+    : faceFresh
+    ? { state: 'active', reason: statusText }
+    : nowTick - startedAtRef.current < DETECTOR_HEARTBEAT_STALE_MS
+    ? { state: 'starting', reason: 'Starting face detector' }
+    : { state: 'unavailable', reason: 'Face detector heartbeat timed out' };
+
   return {
     videoRef,
     canvasRef,
     stream,
     cameraActive,
     cameraDenied,
+    cameraIssueReason,
     deniedDevice,
+    cameraHealth,
+    faceHealth,
     faceCount,
     faceOk,
     statusText,

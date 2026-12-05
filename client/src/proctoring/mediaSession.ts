@@ -25,6 +25,7 @@ class MediaSessionManager {
   private intervals: Set<ReturnType<typeof setInterval>> = new Set();
   private animationFrames: Set<number> = new Set();
   private cleanups: Set<() => void> = new Set();
+  private primaryStream: MediaStream | null = null;
   private isStopped = false;
 
   constructor() {
@@ -48,6 +49,24 @@ class MediaSessionManager {
 
   public isSessionStopped(): boolean {
     return this.isStopped;
+  }
+
+  public setPrimaryStream(stream: MediaStream | null): void {
+    this.primaryStream = stream;
+    if (stream) {
+      this.startSession();
+      this.registerStream(stream);
+    }
+  }
+
+  public getPrimaryStream(): MediaStream | null {
+    if (!this.primaryStream) return null;
+    const hasLiveTrack = this.primaryStream.getTracks().some((t) => t.readyState === 'live');
+    if (!hasLiveTrack) {
+      this.primaryStream = null;
+      return null;
+    }
+    return this.primaryStream;
   }
 
   /**
@@ -154,6 +173,7 @@ class MediaSessionManager {
    */
   public stopAll(): void {
     this.isStopped = true;
+    this.primaryStream = null;
 
     // 1. Stop every MediaStream track
     for (const stream of this.streams) {

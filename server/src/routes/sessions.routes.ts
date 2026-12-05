@@ -513,14 +513,30 @@ sessionsRouter.get(
       const session = await assertSessionAccess(sessionId, req.user);
 
       const rows = await queryRows<RowDataPacket[]>(
-        `SELECT NOW() AS server_now,
-                server_deadline,
-                status,
-                trust_score,
-                extra_minutes_granted,
-                GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), server_deadline)) AS seconds_left
-           FROM Exam_Sessions
-          WHERE id = ?
+        `SELECT UTC_TIMESTAMP() AS server_now,
+                es.started_at,
+                e.duration_minutes,
+                es.extra_minutes_granted,
+                COALESCE(
+                  es.server_deadline,
+                  LEAST(e.end_window, DATE_ADD(es.started_at, INTERVAL (e.duration_minutes + COALESCE(es.extra_minutes_granted, 0)) MINUTE))
+                ) AS server_deadline,
+                es.status,
+                es.trust_score,
+                GREATEST(
+                  0,
+                  TIMESTAMPDIFF(
+                    SECOND,
+                    UTC_TIMESTAMP(),
+                    COALESCE(
+                      es.server_deadline,
+                      LEAST(e.end_window, DATE_ADD(es.started_at, INTERVAL (e.duration_minutes + COALESCE(es.extra_minutes_granted, 0)) MINUTE))
+                    )
+                  )
+                ) AS seconds_left
+           FROM Exam_Sessions es
+           JOIN Exams e ON e.id = es.exam_id
+          WHERE es.id = ?
           LIMIT 1`,
         [session.id]
       );

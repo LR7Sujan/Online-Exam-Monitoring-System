@@ -387,6 +387,23 @@ export function ProctorDashboardPage({ initialTab = 'monitor' }: { initialTab?: 
       }
     };
 
+    const onSensorStatus = (payload: {
+      sessionId: number;
+      sensors: ProctorLiveMonitorRow['sensors'];
+    }) => {
+      queryClient.setQueriesData<ProctorLiveMonitorRow[]>(
+        { queryKey: ['proctor-live-monitor'] },
+        (old) => {
+          if (!old) return old;
+          return old.map((row) =>
+            row.session_id === payload.sessionId
+              ? { ...row, sensors: payload.sensors }
+              : row
+          );
+        }
+      );
+    };
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('violation:new', onViolation);
@@ -401,6 +418,7 @@ export function ProctorDashboardPage({ initialTab = 'monitor' }: { initialTab?: 
     socket.on('extension:decided', onExtensionDecided);
     socket.on('warning:issued', onWarningIssued);
     socket.on('warning:acked', onWarningAcked);
+    socket.on('sensor:status', onSensorStatus);
 
     return () => {
       socket.off('connect', onConnect);
@@ -413,6 +431,7 @@ export function ProctorDashboardPage({ initialTab = 'monitor' }: { initialTab?: 
       socket.off('exam:submitted', onExamSubmitted);
       socket.off('violation:reviewed', onSessionUpdate);
       socket.off('simulator:reset', onSimulatorReset);
+      socket.off('sensor:status', onSensorStatus);
       socket.off('extension:requested', onExtensionRequested);
       socket.off('extension:decided', onExtensionDecided);
       socket.off('warning:issued', onWarningIssued);

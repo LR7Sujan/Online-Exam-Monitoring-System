@@ -197,7 +197,7 @@ export function PreExamChecklistModal({
       }
 
       streamRef.current = stream;
-      mediaSession.registerStream(stream);
+      mediaSession.setPrimaryStream(stream);
 
       if (videoRef.current) {
         mediaSession.registerVideo(videoRef.current);
@@ -274,16 +274,22 @@ export function PreExamChecklistModal({
     }
   }, [currentStep]);
 
-  // Clean up camera on modal close or unmount
+  // Clean up camera only if modal closes WITHOUT completing exam handoff
+  const completingRef = useRef<boolean>(false);
+
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen && !completingRef.current) {
       mediaSession.stopAll();
       streamRef.current = null;
       setCameraActive(false);
     }
+    if (isOpen) {
+      completingRef.current = false;
+    }
   }, [isOpen]);
 
   const handleClose = useCallback(() => {
+    completingRef.current = false;
     isCancelledRef.current = true;
     isOpenRef.current = false;
     mediaSession.stopAll();
@@ -293,11 +299,10 @@ export function PreExamChecklistModal({
   }, [onClose]);
 
   const handleComplete = useCallback(async () => {
+    // Preserve primaryStream for seamless handoff to StudentExamPage
+    completingRef.current = true;
     isCancelledRef.current = true;
     isOpenRef.current = false;
-    mediaSession.stopAll();
-    streamRef.current = null;
-    setCameraActive(false);
     await onComplete();
   }, [onComplete]);
 

@@ -2,29 +2,89 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { CameraOff, MicOff, ShieldAlert, RefreshCw, Lock } from 'lucide-react';
 
+export type CameraIssueReason =
+  | 'permission_denied'
+  | 'device_busy'
+  | 'not_found'
+  | 'sensor_dropped'
+  | 'model_failed';
+
 interface CameraDeniedBlockerProps {
   deviceType?: 'camera' | 'microphone' | 'both';
+  reason?: CameraIssueReason;
   onRetry: () => void;
+  onReportToProctor?: () => void;
 }
 
 export const CameraDeniedBlocker: React.FC<CameraDeniedBlockerProps> = ({
   deviceType = 'camera',
+  reason = 'permission_denied',
   onRetry,
+  onReportToProctor,
 }) => {
   const isMic = deviceType === 'microphone';
   const isBoth = deviceType === 'both';
 
-  const title = isBoth
+  let title = isBoth
     ? 'Camera & Microphone Access Denied'
     : isMic
     ? 'Microphone Access Denied'
     : 'Camera Access Denied';
 
-  const description = isBoth
+  let description = isBoth
     ? 'ProctorIQ requires continuous webcam video and microphone telemetry to verify candidate presence and room environment throughout your assessment. Audio is analyzed on-device only and is never stored.'
     : isMic
     ? 'ProctorIQ requires continuous microphone audio telemetry to analyze on-device for talking or speech. Audio is never recorded or uploaded to our servers.'
     : 'ProctorIQ requires continuous optical webcam verification to detect face presence and maintain the integrity of your examination.';
+
+  let stepsTitle = 'How to unblock permissions:';
+  let steps = [
+    'Click the lock or media icon in your browser address bar.',
+    'Change Camera & Microphone permission to "Allow".',
+    'Click the button below to resume hardware monitoring.',
+  ];
+
+  if (reason === 'device_busy') {
+    title = isMic ? 'Microphone In Use by Another App' : 'Camera In Use by Another App';
+    description =
+      'Another application or browser tab is currently holding your camera or microphone. Close the other application so ProctorIQ can access your sensor.';
+    stepsTitle = 'How to free your device:';
+    steps = [
+      'Close other video/meeting apps (Zoom, Teams, Meet, OBS, or extra browser tabs).',
+      'Ensure no other window is recording from the camera.',
+      'Click "Retry Hardware Verification" below.',
+    ];
+  } else if (reason === 'not_found') {
+    title = isMic ? 'No Microphone Detected' : 'No Camera Detected';
+    description =
+      'ProctorIQ could not find a working camera or microphone on this device. Connect a webcam and microphone to continue.';
+    stepsTitle = 'How to resolve:';
+    steps = [
+      'Connect or enable your webcam and microphone in system settings.',
+      'Check that privacy shutters or hardware mute switches are off.',
+      'Click "Retry Hardware Verification" below.',
+    ];
+  } else if (reason === 'sensor_dropped') {
+    title = isMic ? 'Microphone Disconnected Mid-Exam' : 'Camera Disconnected Mid-Exam';
+    description =
+      'Your sensor feed stopped unexpectedly during the examination. Your proctor has been notified and no automatic penalty was applied.';
+    stepsTitle = 'How to reconnect:';
+    steps = [
+      'Check your USB cable, browser tab permissions, or privacy switch.',
+      'Ensure no other app took control of the camera or microphone.',
+      'Click "Retry Hardware Verification" below to resume your exam.',
+    ];
+  } else if (reason === 'model_failed') {
+    title = 'Detection Model Failed to Load';
+    description =
+      'The on-device proctoring vision model could not be initialized. Retry loading the model or notify your proctor for assistance.';
+    stepsTitle = 'Troubleshooting steps:';
+    steps = [
+      'Verify your internet connection or firewall allows model assets.',
+      'Click "Retry Hardware Verification" below to reload the detector.',
+      'If it persists, click "Report to Proctor" to log a technical issue.',
+    ];
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/90 backdrop-blur-xl">
@@ -68,28 +128,36 @@ export const CameraDeniedBlocker: React.FC<CameraDeniedBlockerProps> = ({
         <div className="rounded-2xl border border-border bg-surface-elevated/70 p-4 text-left space-y-2 text-xs text-foreground">
           <div className="font-semibold text-brand flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5" />
-            <span>How to unblock permissions:</span>
+            <span>{stepsTitle}</span>
           </div>
           <ol className="list-decimal list-inside space-y-1 font-sans text-muted-foreground pl-1">
-            <li>Click the lock or media icon in your browser address bar.</li>
-            <li>
-              Change Camera & Microphone permission to{' '}
-              <strong className="text-emerald-500 font-semibold">"Allow"</strong>.
-            </li>
-            <li>Click the button below to resume hardware monitoring.</li>
+            {steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
           </ol>
         </div>
 
         {/* Actions */}
-        <div className="pt-2 flex justify-center">
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
+            data-testid="camera-retry-button"
             onClick={onRetry}
             className="py-2.5 px-5 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-md shadow-accent/20 active:scale-[0.99] transition-all flex items-center gap-2 cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" />
             <span>Retry Hardware Verification</span>
           </button>
+          {onReportToProctor && (
+            <button
+              type="button"
+              data-testid="report-to-proctor-button"
+              onClick={onReportToProctor}
+              className="py-2.5 px-4 rounded-xl font-semibold text-xs text-foreground border border-border bg-surface-elevated hover:bg-muted transition-all cursor-pointer"
+            >
+              Report to Proctor
+            </button>
+          )}
         </div>
       </motion.div>
     </div>

@@ -223,6 +223,13 @@ export interface ProctorLiveMonitorRow {
   max_extension_mins?: number;
   extra_minutes_granted?: number;
   extension_request_id?: number | null;
+  sensors?: {
+    camera: { state: 'active' | 'starting' | 'paused' | 'unavailable'; reason: string };
+    microphone: { state: 'active' | 'starting' | 'paused' | 'unavailable'; reason: string };
+    face: { state: 'active' | 'starting' | 'paused' | 'unavailable'; reason: string };
+    phone: { state: 'active' | 'starting' | 'paused' | 'unavailable'; reason: string };
+    updatedAt: string;
+  };
   extension_status?: ExtensionRequestStatus | null;
   extension_requested_minutes?: number | null;
   extension_granted_minutes?: number | null;

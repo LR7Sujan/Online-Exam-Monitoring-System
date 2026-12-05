@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -34,6 +35,11 @@ import { api } from '../lib/api';
 import { getSocket } from '../lib/socket';
 import { useAuthStore } from '../store/authStore';
 import { mediaSession } from '../proctoring/mediaSession';
+import {
+  formatSensorStateLabel,
+  getSensorTooltip,
+  type SessionSensorsSnapshot,
+} from '../proctoring/sensorHealth';
 import type {
   AnswerOption,
   ExamSession,
@@ -98,6 +104,9 @@ export function StudentExamPage() {
   const [isWarningHistoryOpen, setIsWarningHistoryOpen] = useState<boolean>(false);
   const [inGraceWindow, setInGraceWindow] = useState<boolean>(false);
   const [grantedToast, setGrantedToast] = useState<number | null>(null);
+  const [timerReconnecting, setTimerReconnecting] = useState<boolean>(false);
+  const retryBackoffRef = useRef<number>(2000);
+  const reconnectTimerRef = useRef<number | null>(null);
 
   // Autosave & Offline Queue State
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'queued'>('saved');
@@ -107,6 +116,21 @@ export function StudentExamPage() {
 
   // Submit confirmation modal
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState<boolean>(false);
+  const floatingBarRef = useRef<HTMLDivElement | null>(null);
+  const [floatingBarHeight, setFloatingBarHeight] = useState<number>(72);
+
+  useEffect(() => {
+    const el = floatingBarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) setFloatingBarHeight(h);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // 1. Fetch Session & Questions
   const sessionQuery = useQuery({
@@ -194,8 +218,14 @@ export function StudentExamPage() {
 
   // 3. Answer Selection with Instant Optimistic Update + Autosave
   const handleSelectOption = async (questionId: number, option: AnswerOption) => {
-    if (sessionStatus !== 'IN_PROGRESS' || activeWarning !== null) return;
-    if (extensionRequest?.status === 'PENDING') return;
+    if (
+      sessionStatus !== 'IN_PROGRESS' ||
+      activeWarning !== null ||
+      extensionRequest?.status === 'PENDING' ||
+      (!timerReconnecting && secondsLeft === 0)
+    ) {
+      return;
+    }
 
     // Optimistic local state update
     setAnswers((prev) => ({ ...prev, [questionId]: option }));
@@ -322,7 +352,10 @@ export function StudentExamPage() {
     canvasRef,
     cameraActive,
     cameraDenied,
+    cameraIssueReason,
     deniedDevice,
+    cameraHealth,
+    faceHealth,
     stream,
     faceOk,
     statusText,
@@ -330,14 +363,23 @@ export function StudentExamPage() {
   } = useFaceDetection({
     enabled: sessionStatus === 'IN_PROGRESS',
     isPaused: isDetectionPaused,
+    onSensorDrop: (device) => {
+      const sock = getSocket(token);
+      sock?.emit('sensor:dropped', {
+        sessionId: numericSessionId,
+        device,
+        timestamp: new Date().toISOString(),
+      });
+    },
     onViolation: (code, meta, snapshot) => {
       reportViolation(code, meta, snapshot);
     },
   });
 
   // 7. Client-Side Phone Detection Hook (staggered 250ms, instant single-frame penalty)
-  const { phoneStatusText } = usePhoneDetection({
+  const { phoneStatusText, phoneHealth } = usePhoneDetection({
     videoRef,
+    cameraActive,
     enabled: sessionStatus === 'IN_PROGRESS',
     isPaused: isDetectionPaused,
     confidenceThreshold: phoneConfidenceThreshold,
@@ -347,7 +389,7 @@ export function StudentExamPage() {
   });
 
   // 8. Client-Side Voice Detection Hook (Web Audio API, 4s speech in 6s window -> VOICE_DETECTED)
-  const { micOk } = useVoiceDetection({
+  const { micOk, micHealth } = useVoiceDetection({
     stream,
     videoRef,
     enabled: sessionStatus === 'IN_PROGRESS',
@@ -356,6 +398,24 @@ export function StudentExamPage() {
       reportViolation(code, meta, snapshot);
     },
   });
+
+  // Emit real sensor health snapshot to proctor live monitor whenever any sensor state changes
+  useEffect(() => {
+    if (!numericSessionId || !token) return;
+    const sock = getSocket(token);
+    if (!sock) return;
+    const snapshot: SessionSensorsSnapshot = {
+      camera: cameraHealth,
+      microphone: micHealth,
+      face: faceHealth,
+      phone: phoneHealth,
+      updatedAt: new Date().toISOString(),
+    };
+    sock.emit('sensor:status', {
+      sessionId: numericSessionId,
+      sensors: snapshot,
+    });
+  }, [numericSessionId, token, cameraHealth, micHealth, faceHealth, phoneHealth]);
 
   // 9. Client-Side Video Recording Hook (MediaRecorder on existing stream, 10s chunks, IndexedDB queue)
   const isRecordVideo = metaQuery.data?.session?.record_video !== false && metaQuery.data?.session?.record_video !== 0;
@@ -504,11 +564,68 @@ export function StudentExamPage() {
     };
   }, [numericSessionId, token, submitMutation, metaQuery, minTrustScore, sessionStatus, setActiveWarning]);
 
-  // 8. Server-Authoritative Heartbeat & Timer Sync (every 15s)
+  // 8. Server-Authoritative Time-Left & Heartbeat Sync (every 15s, with backoff on failure)
   useEffect(() => {
-    if (sessionStatus !== 'IN_PROGRESS') return;
+    if (!Number.isInteger(numericSessionId) || numericSessionId <= 0) return;
+    if (sessionStatus === 'SUBMITTED' || sessionStatus === 'TERMINATED_CHEATING') return;
+
+    let cancelled = false;
+
+    const applyTimePayload = (data: TimeLeftResponse & {
+      secondsRemaining?: number;
+      maxExtensionMins?: number;
+      extensionRequest?: TimeExtensionRequest | null;
+      inGraceWindow?: boolean;
+    }) => {
+      const remaining = data.secondsLeft !== undefined ? data.secondsLeft : (data.secondsRemaining ?? 0);
+      setSecondsLeft(Math.max(0, remaining));
+      setTrustScore(data.trustScore);
+      if (data.status) setSessionStatus(data.status);
+      if (data.maxExtensionMins !== undefined) setMaxExtensionMins(data.maxExtensionMins);
+      if (data.inGraceWindow !== undefined) setInGraceWindow(data.inGraceWindow);
+      if (data.extensionRequest) {
+        setExtensionRequest(data.extensionRequest);
+        if (data.extensionRequest.status === 'PENDING') {
+          setIsExtensionModalOpen(true);
+        }
+      }
+      setTimerReconnecting(false);
+      retryBackoffRef.current = 2000;
+    };
+
+    const scheduleRetry = () => {
+      if (cancelled) return;
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+      const delay = retryBackoffRef.current;
+      retryBackoffRef.current = Math.min(15000, delay * 2);
+      reconnectTimerRef.current = window.setTimeout(() => {
+        void syncTimeLeft();
+      }, delay);
+    };
+
+    const syncTimeLeft = async () => {
+      try {
+        const data = await api.get<
+          TimeLeftResponse & {
+            secondsRemaining?: number;
+            maxExtensionMins?: number;
+            extensionRequest?: TimeExtensionRequest | null;
+            inGraceWindow?: boolean;
+          }
+        >(`/sessions/${numericSessionId}/time-left`);
+        if (!cancelled) applyTimePayload(data);
+      } catch {
+        if (!cancelled) {
+          setTimerReconnecting(true);
+          scheduleRetry();
+        }
+      }
+    };
 
     const postHeartbeat = async () => {
+      if (sessionStatus !== 'IN_PROGRESS') return;
       try {
         const data = await api.post<
           TimeLeftResponse & {
@@ -518,30 +635,31 @@ export function StudentExamPage() {
             inGraceWindow?: boolean;
           }
         >(`/sessions/${numericSessionId}/heartbeat`);
-        const remaining = data.secondsLeft !== undefined ? data.secondsLeft : (data.secondsRemaining ?? 0);
-        setSecondsLeft(Math.max(0, remaining));
-        setTrustScore(data.trustScore);
-        if (data.status) setSessionStatus(data.status);
-        if (data.maxExtensionMins !== undefined) setMaxExtensionMins(data.maxExtensionMins);
-        if (data.inGraceWindow !== undefined) setInGraceWindow(data.inGraceWindow);
-        if (data.extensionRequest) {
-          setExtensionRequest(data.extensionRequest);
-          if (data.extensionRequest.status === 'PENDING') {
-            setIsExtensionModalOpen(true);
-          }
+        if (!cancelled) applyTimePayload(data);
+      } catch {
+        if (!cancelled) {
+          setTimerReconnecting(true);
+          scheduleRetry();
         }
-      } catch (err) {
-        void err;
       }
     };
 
-    postHeartbeat();
-    const interval = setInterval(postHeartbeat, 15000);
+    void syncTimeLeft();
+    const interval = window.setInterval(() => {
+      void postHeartbeat();
+    }, 15000);
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
   }, [numericSessionId, sessionStatus]);
 
-  // Local second ticker
+  // Local second ticker (never drops to 0 while reconnecting)
   useEffect(() => {
     if (sessionStatus !== 'IN_PROGRESS' || secondsLeft === null) return;
 
@@ -549,26 +667,30 @@ export function StudentExamPage() {
       setSecondsLeft((prev) => {
         if (prev === null || prev <= 0) {
           clearInterval(tick);
-          return 0;
+          return prev === null ? null : 0;
+        }
+        if (timerReconnecting && prev <= 1) {
+          return 1;
         }
         return prev - 1;
       });
     }, 1000);
 
     return () => clearInterval(tick);
-  }, [sessionStatus, secondsLeft]);
+  }, [sessionStatus, secondsLeft, timerReconnecting]);
 
   // Auto-submit when time expires (or prompt for time extension if permitted)
   useEffect(() => {
-    if (secondsLeft === 0 && sessionStatus === 'IN_PROGRESS') {
+    if (timerReconnecting) return;
+    if (secondsLeft === 0 && (sessionStatus === 'IN_PROGRESS' || sessionStatus === 'TIMED_OUT')) {
       const allowsExt = maxExtensionMins > 0;
       if (allowsExt && (!extensionRequest || extensionRequest.status === 'PENDING')) {
         setIsExtensionModalOpen(true);
-      } else {
+      } else if (sessionStatus === 'IN_PROGRESS') {
         submitMutation.mutate();
       }
     }
-  }, [secondsLeft, sessionStatus, maxExtensionMins, extensionRequest, submitMutation]);
+  }, [secondsLeft, sessionStatus, maxExtensionMins, extensionRequest, submitMutation, timerReconnecting]);
 
   // Stop all media and exit fullscreen on unmount (leaving route)
   useEffect(() => {
@@ -615,6 +737,16 @@ export function StudentExamPage() {
   const currentQuestion = questions[currentIndex];
   const answeredCount = Object.keys(answers).length;
   const isTimeCritical = secondsLeft !== null && secondsLeft <= 300; // Last 5 minutes
+
+  // Explicit answer lock reason (never lock silently)
+  const answerLockReason =
+    activeWarning !== null
+      ? 'Acknowledge the warning to continue answering.'
+      : extensionRequest?.status === 'PENDING'
+      ? 'Waiting for your proctor to review your extra time request.'
+      : sessionStatus !== 'IN_PROGRESS' || (!timerReconnecting && secondsLeft === 0)
+      ? 'Time is up — answers are locked.'
+      : null;
 
   // Screen-edge glow styles based on trust score
   const isCriticalRisk = trustScore < minTrustScore;
@@ -720,12 +852,21 @@ export function StudentExamPage() {
           >
             <Clock className={`w-4 h-4 ${isTimeCritical ? 'text-rose-500 animate-spin' : 'text-brand'}`} />
             <span data-testid="exam-timer">
-              {secondsLeft !== null ? formatExamTimer(secondsLeft) : '--:--'}
+              {secondsLeft !== null ? formatExamTimer(secondsLeft) : timerReconnecting ? 'Syncing' : '--:--'}
             </span>
-            {isTimeCritical && (
-              <span className="text-[10px] uppercase font-mono tracking-widest text-rose-500 hidden sm:inline">
-                CRITICAL
+            {timerReconnecting ? (
+              <span
+                data-testid="timer-reconnecting"
+                className="text-[10px] uppercase font-mono tracking-wider text-amber-500"
+              >
+                Reconnecting...
               </span>
+            ) : (
+              isTimeCritical && (
+                <span className="text-[10px] uppercase font-mono tracking-widest text-rose-500 hidden sm:inline">
+                  CRITICAL
+                </span>
+              )
             )}
           </div>
 
@@ -783,10 +924,22 @@ export function StudentExamPage() {
           <div
             className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-surface-elevated/80 font-mono text-xs text-muted-foreground"
             data-testid="hud-mic-status"
-            title="Microphone Analysis: Active & Monitored"
+            title={getSensorTooltip('Microphone', micHealth)}
           >
-            <Mic className={`w-3.5 h-3.5 ${micOk ? 'text-emerald-500' : 'text-rose-500'}`} />
-            <span className="text-[11px] font-semibold">{micOk ? 'Mic OK' : 'Mic Off'}</span>
+            <Mic
+              className={`w-3.5 h-3.5 ${
+                micHealth.state === 'active'
+                  ? micOk
+                    ? 'text-emerald-500'
+                    : 'text-amber-500'
+                  : micHealth.state === 'paused' || micHealth.state === 'starting'
+                  ? 'text-amber-500'
+                  : 'text-rose-500'
+              }`}
+            />
+            <span className="text-[11px] font-semibold">
+              Mic: {formatSensorStateLabel(micHealth.state)}
+            </span>
           </div>
 
           {/* Video Recording Status */}
@@ -907,7 +1060,10 @@ export function StudentExamPage() {
       {/* ============================================================== */}
       {/* MAIN EXAM WORKSPACE */}
       {/* ============================================================== */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 pb-28 grid grid-cols-1 lg:grid-cols-12 gap-6 relative z-10">
+      <div
+        className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 relative z-10"
+        style={{ paddingBottom: `calc(${floatingBarHeight + 48}px + env(safe-area-inset-bottom, 0px))` }}
+      >
         {/* Left / Center Column: Active Question & Radio Options (8 cols) */}
         <div className="lg:col-span-8 flex flex-col justify-between space-y-6">
           <AnimatePresence mode="wait">
@@ -936,6 +1092,18 @@ export function StudentExamPage() {
                   </h2>
                 </div>
 
+                {/* Explicit Lock Reason Banner (never lock silently) */}
+                {answerLockReason && (
+                  <div
+                    data-testid="answers-locked-banner"
+                    role="status"
+                    className="flex items-center gap-2.5 px-4 py-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs font-medium"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{answerLockReason}</span>
+                  </div>
+                )}
+
                 {/* Radio Options Grid */}
                 <div className="space-y-3">
                   {(['A', 'B', 'C', 'D'] as AnswerOption[]).map((optKey) => {
@@ -949,20 +1117,21 @@ export function StudentExamPage() {
                         : currentQuestion.option_d;
 
                     const isSelected = answers[currentQuestion.id] === optKey;
+                    const isOptionDisabled = answerLockReason !== null;
 
                     return (
                       <motion.button
                         key={optKey}
                         type="button"
-                        disabled={activeWarning !== null}
-                        whileHover={activeWarning === null ? { scale: 1.006 } : {}}
-                        whileTap={activeWarning === null ? { scale: 0.994 } : {}}
+                        disabled={isOptionDisabled}
+                        whileHover={!isOptionDisabled ? { scale: 1.006 } : {}}
+                        whileTap={!isOptionDisabled ? { scale: 0.994 } : {}}
                         onClick={() => {
-                          if (activeWarning !== null) return;
+                          if (isOptionDisabled) return;
                           handleSelectOption(currentQuestion.id, optKey);
                         }}
                         className={`w-full text-left p-4 sm:p-5 rounded-2xl border transition-all flex items-center justify-between gap-4 select-none ${
-                          activeWarning !== null
+                          isOptionDisabled
                             ? 'opacity-60 cursor-not-allowed border-border bg-surface-2 text-muted-foreground'
                             : isSelected
                             ? 'border-brand bg-brand/10 shadow-sm text-foreground font-medium cursor-pointer'
@@ -1038,14 +1207,28 @@ export function StudentExamPage() {
           {/* Webcam Preview Thumbnail with LiveDot & Face OK Status */}
           <div className="p-4 rounded-3xl border border-border bg-surface shadow-layered-sm space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div
+                className="flex items-center gap-2"
+                data-testid="hud-camera-face-status"
+                title={`${getSensorTooltip('Camera', cameraHealth)} | ${getSensorTooltip('Face check', faceHealth)}`}
+              >
                 <LiveDot
-                  color={cameraActive && faceOk ? 'emerald' : 'rose'}
+                  color={
+                    cameraHealth.state === 'active' && faceHealth.state === 'active' && faceOk
+                      ? 'emerald'
+                      : cameraHealth.state === 'paused' || cameraHealth.state === 'starting'
+                      ? 'amber'
+                      : 'rose'
+                  }
                   size="sm"
-                  pulse={cameraActive}
+                  pulse={cameraHealth.state === 'active'}
                 />
                 <span className="font-mono text-[11px] font-semibold text-foreground">
-                  {cameraActive ? statusText : 'CAMERA OFFLINE'}
+                  {cameraHealth.state === 'active'
+                    ? faceHealth.state === 'active'
+                      ? `Face: Active (${statusText})`
+                      : `Face: ${formatSensorStateLabel(faceHealth.state)}`
+                    : `Camera: ${formatSensorStateLabel(cameraHealth.state)}`}
                 </span>
               </div>
               <span className="text-[9px] font-mono text-brand font-medium">FACIAL TELEMETRY</span>
@@ -1066,10 +1249,10 @@ export function StudentExamPage() {
                 }`}
               />
               {!cameraActive && (
-                <div className="text-center p-4">
+                <div className="text-center p-4" title={cameraHealth.reason}>
                   <Video className="w-6 h-6 text-muted-foreground mx-auto" />
                   <span className="text-[10px] text-muted-foreground block mt-1">
-                    Sensor unavailable
+                    {cameraHealth.reason}
                   </span>
                 </div>
               )}
@@ -1077,13 +1260,21 @@ export function StudentExamPage() {
 
             {/* Phone & Microphone Status Indicators */}
             <div className="flex items-center justify-between pt-2 border-t border-border text-[10px] font-mono text-muted-foreground">
-              <span className="flex items-center gap-1">
+              <span
+                className="flex items-center gap-1"
+                title={getSensorTooltip('Phone check', phoneHealth)}
+              >
                 <Smartphone className="w-3 h-3 text-brand" />
-                <span data-testid="hud-phone-check-status">{phoneStatusText || 'Phone check: OK'}</span>
+                <span data-testid="hud-phone-check-status">{phoneStatusText}</span>
               </span>
-              <span className="flex items-center gap-1">
+              <span
+                className="flex items-center gap-1"
+                title={getSensorTooltip('Microphone', micHealth)}
+              >
                 <Mic className="w-3 h-3 text-brand" />
-                <span>{micOk ? 'Mic: Monitored' : 'Mic: Offline'}</span>
+                <span data-testid="hud-mic-check-status">
+                  Mic: {formatSensorStateLabel(micHealth.state)}
+                </span>
               </span>
             </div>
           </div>
@@ -1146,7 +1337,12 @@ export function StudentExamPage() {
       {/* ============================================================== */}
       {/* FLOATING BOTTOM BAR FOR PREV / NEXT */}
       {/* ============================================================== */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3 rounded-2xl border border-border bg-surface shadow-layered-md">
+      <div
+        ref={floatingBarRef}
+        data-testid="exam-nav-bar"
+        className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-1.5rem)] sm:w-auto max-w-xl flex items-center justify-between sm:justify-center gap-2 sm:gap-4 px-3 sm:px-6 py-2.5 sm:py-3 rounded-2xl border border-border bg-surface shadow-layered-md"
+        style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         <button
           type="button"
           disabled={currentIndex === 0}
@@ -1246,8 +1442,14 @@ export function StudentExamPage() {
         </div>
       </Modal>
 
-      {/* Camera Denied Blocker Overlay */}
-      {cameraDenied && <CameraDeniedBlocker deviceType={deniedDevice} onRetry={retryCamera} />}
+      {/* Camera / Sensor Blocker Overlay */}
+      {cameraDenied && (
+        <CameraDeniedBlocker
+          deviceType={deniedDevice}
+          reason={cameraIssueReason}
+          onRetry={retryCamera}
+        />
+      )}
 
       {/* Warning History Side Panel */}
       <WarningHistoryDrawer
@@ -1258,7 +1460,10 @@ export function StudentExamPage() {
 
       {/* Time Extension Modal */}
       <TimeExtensionModal
-        isOpen={isExtensionModalOpen || (secondsLeft === 0 && maxExtensionMins > 0 && sessionStatus === 'IN_PROGRESS')}
+        isOpen={
+          isExtensionModalOpen ||
+          (!timerReconnecting && secondsLeft === 0 && (sessionStatus === 'IN_PROGRESS' || sessionStatus === 'TIMED_OUT'))
+        }
         maxExtensionMins={maxExtensionMins}
         existingRequest={extensionRequest}
         canClose={secondsLeft !== null && secondsLeft > 0}

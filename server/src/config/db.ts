@@ -67,6 +67,16 @@ export function createNewPool(): Pool {
     ssl,
   });
 
+  // Force every pooled MySQL connection to UTC (+00:00) so NOW(), TIMESTAMPDIFF,
+  // triggers, and views match timezone: 'Z' and Node's UTC clock regardless of OS timezone.
+  (newPool as unknown as { on: (event: string, cb: (...args: unknown[]) => void) => void }).on(
+    'connection',
+    (connection: unknown) => {
+      const conn = connection as { query?: (sql: string) => void };
+      conn.query?.("SET time_zone = '+00:00'");
+    }
+  );
+
   // Handle fatal pool/socket error events
   (newPool as unknown as { on: (event: string, cb: (...args: unknown[]) => void) => void }).on(
     'error',

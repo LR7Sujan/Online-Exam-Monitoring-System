@@ -61,6 +61,7 @@ export function useProctoring({
   const isTerminatedRef = useRef<boolean>(sessionStatus === 'TERMINATED_CHEATING');
   const activeWarningRef = useRef<ViolationReportResponse | null>(null);
   const isDetectionPausedRef = useRef<boolean>(false);
+  const inFlightViolationRef = useRef<boolean>(false);
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -113,7 +114,8 @@ export function useProctoring({
         !sessionId ||
         isTerminatedRef.current ||
         activeWarningRef.current !== null ||
-        isDetectionPausedRef.current
+        isDetectionPausedRef.current ||
+        inFlightViolationRef.current
       ) {
         return;
       }
@@ -125,6 +127,7 @@ export function useProctoring({
         return;
       }
       lastReportedRef.current[code] = now;
+      inFlightViolationRef.current = true;
 
       try {
         // REPORT FIRST: send violation immediately without awaiting snapshot encode/upload
@@ -196,6 +199,8 @@ export function useProctoring({
         }
       } catch (err) {
         console.warn('[Proctoring] Failed to transmit violation:', err);
+      } finally {
+        inFlightViolationRef.current = false;
       }
     },
     [enabled, sessionId, onViolationRecorded, onTerminated]
@@ -203,6 +208,7 @@ export function useProctoring({
 
   const clearWarning = useCallback(async () => {
     const warningId = activeWarning?.warning?.warningId;
+    activeWarningRef.current = null;
     setActiveWarning(null);
     let graceSeconds = 5;
     if (sessionId && warningId) {

@@ -248,6 +248,21 @@ export const StudentTile = memo(function StudentTile({
                 <span className="truncate">Warning {session.warning_count}</span>
               </span>
             )}
+
+            {session.sensors &&
+              (session.sensors.camera.state === 'unavailable' ||
+                session.sensors.microphone.state === 'unavailable' ||
+                session.sensors.face.state === 'unavailable' ||
+                session.sensors.phone.state === 'unavailable') && (
+                <span
+                  data-testid="tile-sensors-down-badge"
+                  title={`Camera: ${session.sensors.camera.state} (${session.sensors.camera.reason}) | Mic: ${session.sensors.microphone.state} | Face: ${session.sensors.face.state} | Phone: ${session.sensors.phone.state}`}
+                  className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/35 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-500 max-w-full truncate"
+                >
+                  <AlertTriangle className="w-2.5 h-2.5 shrink-0 text-rose-500" />
+                  <span className="truncate">Sensors Down</span>
+                </span>
+              )}
           </div>
         </div>
       </div>

@@ -9,9 +9,11 @@ import {
   captureWebcamSnapshotAsync,
 } from '../utils/faceDetector';
 import { mediaSession } from '../proctoring/mediaSession';
+import { DETECTOR_HEARTBEAT_STALE_MS, type SensorHealth } from '../proctoring/sensorHealth';
 
 interface UsePhoneDetectionOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>;
+  cameraActive?: boolean;
   enabled?: boolean;
   isPaused?: boolean;
   confidenceThreshold?: number;
@@ -24,15 +26,19 @@ interface UsePhoneDetectionOptions {
 
 export function usePhoneDetection({
   videoRef,
+  cameraActive = true,
   enabled = true,
   isPaused = false,
   confidenceThreshold = 0.6,
   onViolation,
 }: UsePhoneDetectionOptions) {
-  const [phoneOk, setPhoneOk] = useState<boolean>(true);
-  const [phoneStatusText, setPhoneStatusText] = useState<string>('Phone check: OK');
+  const [phoneOk, setPhoneOk] = useState<boolean>(false);
+  const [phoneStatusText, setPhoneStatusText] = useState<string>('Phone check: Starting');
   const [modelError, setModelError] = useState<string | null>(null);
   const [modelLoaded] = useState<boolean>(true);
+  const [lastPhoneSampleAt, setLastPhoneSampleAt] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const startedAtRef = useRef<number>(Date.now());
 
   const trackerRef = useRef<InstantPhoneTracker>(new InstantPhoneTracker());
   // Legacy compatibility window for any external references
@@ -43,21 +49,40 @@ export function usePhoneDetection({
   const thresholdRef = useRef(confidenceThreshold);
   thresholdRef.current = confidenceThreshold;
 
+  // 1s staleness ticker
+  useEffect(() => {
+    if (!enabled) return;
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [enabled]);
+
   // Reset / cooldown tracker if detection is paused by warning gate
   useEffect(() => {
     if (isPaused) {
       trackerRef.current.setCooldown(3);
       legacyWindowRef.current.reset();
-      setPhoneOk(true);
-      if (!modelError) {
-        setPhoneStatusText('Phone check: OK');
+      if (!cameraActive) {
+        setPhoneStatusText('Phone check: Unavailable');
+      } else if (!modelError) {
+        setPhoneStatusText('Phone check: Paused');
       }
     }
-  }, [isPaused, modelError]);
+  }, [isPaused, modelError, cameraActive]);
+
+  // Immediately clear to Unavailable when camera goes offline
+  useEffect(() => {
+    if (!cameraActive) {
+      setPhoneOk(false);
+      setLastPhoneSampleAt(null);
+      setPhoneStatusText('Phone check: Unavailable');
+    } else {
+      startedAtRef.current = Date.now();
+    }
+  }, [cameraActive]);
 
   // Main Detection Loop (~250ms interval, off-thread worker processing)
   useEffect(() => {
-    if (!enabled || isPaused) {
+    if (!enabled || isPaused || !cameraActive) {
       return;
     }
 
@@ -78,6 +103,8 @@ export function usePhoneDetection({
         const threshold = thresholdRef.current ?? 0.6;
         // Offload detection to Web Worker with 320x240 ImageBitmap (<0.5ms main thread time)
         const result = await detectorWorkerClient.detectPhone(video, threshold);
+        setLastPhoneSampleAt(Date.now());
+        setModelError(null);
         const check = trackerRef.current.recordCheck(result.detected);
 
         if (result.detected) {
@@ -86,7 +113,7 @@ export function usePhoneDetection({
           setPhoneStatusText(`Phone Detected (${scorePercent}%)`);
         } else {
           setPhoneOk(true);
-          setPhoneStatusText('Phone check: OK');
+          setPhoneStatusText('Phone check: Active');
         }
 
         // INSTANT PHONE PENALTY: single frame trigger
@@ -112,12 +139,11 @@ export function usePhoneDetection({
           }
         }
       } catch (err: unknown) {
-        if (!modelLoaded) {
-          const msg =
-            err instanceof Error ? err.message : 'Phone detection model unavailable';
-          setModelError(msg);
-          setPhoneStatusText('Phone check: Model Offline');
-        }
+        const msg =
+          err instanceof Error ? err.message : 'Phone detection model unavailable';
+        setModelError(msg);
+        setPhoneOk(false);
+        setPhoneStatusText('Phone check: Unavailable');
       } finally {
         isRunning = false;
       }
@@ -128,11 +154,38 @@ export function usePhoneDetection({
     return () => {
       clearInterval(intervalId);
     };
-  }, [enabled, isPaused, videoRef, modelLoaded]);
+  }, [enabled, isPaused, cameraActive, videoRef, modelLoaded]);
+
+  const phoneFresh =
+    lastPhoneSampleAt !== null && nowTick - lastPhoneSampleAt <= DETECTOR_HEARTBEAT_STALE_MS;
+
+  const phoneHealth: SensorHealth = !enabled
+    ? { state: 'unavailable', reason: 'Session inactive' }
+    : !cameraActive
+    ? { state: 'unavailable', reason: 'Camera offline' }
+    : modelError
+    ? { state: 'unavailable', reason: modelError }
+    : isPaused
+    ? { state: 'paused', reason: 'Paused during active warning' }
+    : phoneFresh
+    ? { state: 'active', reason: phoneOk ? 'No phone detected' : phoneStatusText }
+    : nowTick - startedAtRef.current < DETECTOR_HEARTBEAT_STALE_MS
+    ? { state: 'starting', reason: 'Starting phone detector' }
+    : { state: 'unavailable', reason: 'Phone detector heartbeat timed out' };
+
+  const effectiveStatusText =
+    phoneHealth.state === 'unavailable'
+      ? 'Phone check: Unavailable'
+      : phoneHealth.state === 'paused'
+      ? 'Phone check: Paused'
+      : phoneHealth.state === 'starting'
+      ? 'Phone check: Starting'
+      : phoneStatusText;
 
   return {
     phoneOk,
-    phoneStatusText,
+    phoneStatusText: effectiveStatusText,
+    phoneHealth,
     modelError,
     modelLoaded,
     tracker: legacyWindowRef.current,
