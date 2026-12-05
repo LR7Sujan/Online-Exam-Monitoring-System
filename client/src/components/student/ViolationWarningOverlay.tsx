@@ -53,10 +53,14 @@ export function ViolationWarningOverlay({
 
   const isTerminated =
     warning?.isTerminated || warning?.status === 'TERMINATED_CHEATING';
+  const isPending = Boolean(warning?.isPending);
 
-  // 2-second mandatory delay for acknowledgment button to avoid accidental dismissal
+  // 2-second mandatory delay for acknowledgment button once server confirms warning
   useEffect(() => {
-    if (!warning || isTerminated) return;
+    if (!warning || isTerminated || isPending) {
+      setAckCountdown(2);
+      return;
+    }
     setAckCountdown(2);
     const timer = setInterval(() => {
       setAckCountdown((prev) => {
@@ -69,7 +73,7 @@ export function ViolationWarningOverlay({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [warning, isTerminated]);
+  }, [warning, isTerminated, isPending]);
 
   // Focus trap & focus button once countdown expires
   useEffect(() => {
@@ -319,7 +323,9 @@ export function ViolationWarningOverlay({
                   id="warning-dialog-title"
                   className="text-base sm:text-lg font-extrabold tracking-tight text-foreground leading-snug"
                 >
-                  A penalty has occurred and a warning has been issued
+                  {isPending
+                    ? 'Recording penalty...'
+                    : 'A penalty has occurred and a warning has been issued'}
                 </h2>
                 <div className="p-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-foreground leading-relaxed">
                   {plainReason}
@@ -333,10 +339,10 @@ export function ViolationWarningOverlay({
                     Penalty Deducted
                   </span>
                   <span className="text-xl sm:text-2xl font-mono font-black text-rose-500 mt-0.5">
-                    -{penaltyPoints} pts
+                    {isPending ? '...' : `-${penaltyPoints} pts`}
                   </span>
                   <span className="text-[10px] font-mono text-muted-foreground">
-                    Trust Penalty
+                    {isPending ? 'Recording penalty...' : 'Trust Penalty'}
                   </span>
                 </div>
 
@@ -344,11 +350,15 @@ export function ViolationWarningOverlay({
                   <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground mb-0.5">
                     New Trust Score
                   </span>
-                  <TrustRing
-                    score={trustScore}
-                    minThreshold={minThreshold}
-                    size="sm"
-                  />
+                  {isPending ? (
+                    <span className="text-xs font-mono text-muted-foreground py-3">Syncing...</span>
+                  ) : (
+                    <TrustRing
+                      score={trustScore}
+                      minThreshold={minThreshold}
+                      size="sm"
+                    />
+                  )}
                 </div>
               </div>
 
@@ -387,16 +397,18 @@ export function ViolationWarningOverlay({
                   ref={ackButtonRef}
                   type="button"
                   data-testid="warning-ack-btn"
-                  disabled={ackCountdown > 0}
+                  disabled={isPending || ackCountdown > 0}
                   onClick={onDismiss}
                   className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition-all shadow-md flex items-center justify-center gap-2 ${
-                    ackCountdown > 0
+                    isPending || ackCountdown > 0
                       ? 'bg-muted text-muted-foreground cursor-not-allowed border border-border opacity-70'
                       : 'text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 active:scale-[0.99] cursor-pointer shadow-accent/20'
                   }`}
                 >
                   <span>
-                    {ackCountdown > 0
+                    {isPending
+                      ? 'Recording penalty...'
+                      : ackCountdown > 0
                       ? `OK, I understand (${ackCountdown}s)`
                       : 'OK, I understand'}
                   </span>

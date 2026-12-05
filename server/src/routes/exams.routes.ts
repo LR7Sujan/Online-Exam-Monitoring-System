@@ -533,6 +533,230 @@ examsRouter.get(
   }
 );
 
+const examAttemptsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  search: z.string().trim().max(120).optional(),
+  status: z
+    .enum(['ALL', 'IN_PROGRESS', 'SUBMITTED', 'TIMED_OUT', 'TERMINATED_CHEATING'])
+    .default('ALL'),
+  integrity: z.enum(['ALL', 'CLEAN', 'FLAGGED', 'DISQUALIFIED']).default('ALL'),
+  sort: z
+    .enum(['recent', 'score_desc', 'score_asc', 'trust_desc', 'trust_asc', 'ended_desc'])
+    .default('recent'),
+});
+
+// GET /api/exams/:id/attempts — paginated, sorted, filtered attempts & summary totals (ADMIN & PROCTOR)
+examsRouter.get(
+  '/:examId/attempts',
+  requireAuth,
+  requireRole('ADMIN', 'PROCTOR'),
+  validate({ params: examIdParamSchema, query: examAttemptsQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const { examId } = req.params as unknown as z.infer<typeof examIdParamSchema>;
+      const { page, pageSize, search, status, integrity, sort } = req.query as unknown as z.infer<
+        typeof examAttemptsQuerySchema
+      >;
+
+      const examRows = await queryRows<ExamRow[]>(
+        `SELECT id, min_trust_score FROM Exams WHERE id = ? LIMIT 1`,
+        [examId]
+      );
+      const exam = examRows[0];
+      if (!exam) {
+        throw new AppError(404, 'EXAM_NOT_FOUND', 'Exam not found.');
+      }
+
+      const metaRows = await queryRows<RowDataPacket[]>(
+        `SELECT COUNT(*) AS question_count, COALESCE(SUM(marks), 0) AS total_marks
+           FROM Questions
+          WHERE exam_id = ?`,
+        [examId]
+      );
+      const questionCount = Number(metaRows[0]?.question_count ?? 0);
+      const examTotalMarks = Number(metaRows[0]?.total_marks ?? 0);
+
+      // Summary totals computed in SQL from all attempts of this exam (matches Session Telemetry)
+      const summaryRows = await queryRows<RowDataPacket[]>(
+        `SELECT
+           COUNT(*) AS attempted,
+           SUM(CASE WHEN es.status = 'SUBMITTED' THEN 1 ELSE 0 END) AS completed,
+           SUM(CASE WHEN es.status = 'IN_PROGRESS' THEN 1 ELSE 0 END) AS in_progress,
+           SUM(CASE WHEN es.status = 'TERMINATED_CHEATING' THEN 1 ELSE 0 END) AS disqualified,
+           SUM(CASE WHEN es.status = 'TIMED_OUT' THEN 1 ELSE 0 END) AS timed_out,
+           ROUND(AVG(r.percentage), 1) AS average_score,
+           ROUND(AVG(es.trust_score), 1) AS average_trust,
+           MAX(r.percentage) AS highest_score,
+           MIN(r.percentage) AS lowest_score
+         FROM Exam_Sessions es
+         LEFT JOIN Results r ON r.session_id = es.id
+         WHERE es.exam_id = ?`,
+        [examId]
+      );
+      const sumRow = summaryRows[0] || {};
+      const summary = {
+        attempted: Number(sumRow.attempted ?? 0),
+        completed: Number(sumRow.completed ?? 0),
+        inProgress: Number(sumRow.in_progress ?? 0),
+        disqualified: Number(sumRow.disqualified ?? 0),
+        timedOut: Number(sumRow.timed_out ?? 0),
+        averageScore: sumRow.average_score !== null && sumRow.average_score !== undefined ? Number(sumRow.average_score) : null,
+        averageTrust: sumRow.average_trust !== null && sumRow.average_trust !== undefined ? Number(sumRow.average_trust) : null,
+        highestScore: sumRow.highest_score !== null && sumRow.highest_score !== undefined ? Number(sumRow.highest_score) : null,
+        lowestScore: sumRow.lowest_score !== null && sumRow.lowest_score !== undefined ? Number(sumRow.lowest_score) : null,
+      };
+
+      const whereClauses: string[] = ['es.exam_id = ?'];
+      const params: (string | number)[] = [examId];
+
+      if (status && status !== 'ALL') {
+        whereClauses.push('es.status = ?');
+        params.push(status);
+      }
+      if (integrity && integrity !== 'ALL') {
+        whereClauses.push('r.integrity_status = ?');
+        params.push(integrity);
+      }
+      if (search && search.trim().length > 0) {
+        const pattern = `%${search.trim()}%`;
+        whereClauses.push('(u.full_name LIKE ? OR u.email LIKE ? OR es.paper_code LIKE ?)');
+        params.push(pattern, pattern, pattern);
+      }
+
+      const whereSql = whereClauses.join(' AND ');
+
+      const countRows = await queryRows<RowDataPacket[]>(
+        `SELECT COUNT(*) AS total
+           FROM Exam_Sessions es
+           JOIN Users u ON u.id = es.student_id
+           LEFT JOIN Results r ON r.session_id = es.id
+          WHERE ${whereSql}`,
+        params
+      );
+      const total = Number(countRows[0]?.total ?? 0);
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const offset = (page - 1) * pageSize;
+
+      let orderSql = 'es.started_at DESC, es.id DESC';
+      switch (sort) {
+        case 'score_desc':
+          orderSql = 'COALESCE(r.percentage, -1) DESC, es.id DESC';
+          break;
+        case 'score_asc':
+          orderSql = 'COALESCE(r.percentage, 999) ASC, es.id DESC';
+          break;
+        case 'trust_desc':
+          orderSql = 'es.trust_score DESC, es.id DESC';
+          break;
+        case 'trust_asc':
+          orderSql = 'es.trust_score ASC, es.id DESC';
+          break;
+        case 'ended_desc':
+          orderSql = 'COALESCE(es.ended_at, es.started_at) DESC, es.id DESC';
+          break;
+      }
+
+      const rows = await queryRows<RowDataPacket[]>(
+        `SELECT
+           es.id AS session_id,
+           es.student_id,
+           u.full_name AS student_name,
+           u.email AS student_email,
+           es.paper_code,
+           es.status,
+           es.started_at,
+           es.ended_at,
+           es.trust_score,
+           e.min_trust_score,
+           es.warning_count,
+           es.extra_minutes_granted,
+           r.raw_score,
+           r.total_marks,
+           r.percentage,
+           r.integrity_status,
+           COALESCE(pl_agg.violation_count, 0) AS violation_count,
+           COALESCE(resp_agg.correct_count, 0) AS correct_count,
+           COALESCE(resp_agg.wrong_count, 0) AS wrong_count,
+           COALESCE(rec_agg.rec_count, 0) AS rec_count
+         FROM Exam_Sessions es
+         JOIN Exams e ON e.id = es.exam_id
+         JOIN Users u ON u.id = es.student_id
+         LEFT JOIN Results r ON r.session_id = es.id
+         LEFT JOIN (
+           SELECT session_id, COUNT(*) AS violation_count
+             FROM Proctoring_Logs
+            GROUP BY session_id
+         ) pl_agg ON pl_agg.session_id = es.id
+         LEFT JOIN (
+           SELECT sr.session_id,
+                  SUM(CASE WHEN sr.selected_option = q.correct_option THEN 1 ELSE 0 END) AS correct_count,
+                  SUM(CASE WHEN sr.selected_option IS NOT NULL AND sr.selected_option <> q.correct_option THEN 1 ELSE 0 END) AS wrong_count
+             FROM Student_Responses sr
+             JOIN Questions q ON q.id = sr.question_id
+            GROUP BY sr.session_id
+         ) resp_agg ON resp_agg.session_id = es.id
+         LEFT JOIN (
+           SELECT session_id, COUNT(*) AS rec_count
+             FROM Exam_Recordings
+            WHERE status IN ('READY', 'UPLOADING', 'COMPLETED')
+            GROUP BY session_id
+         ) rec_agg ON rec_agg.session_id = es.id
+        WHERE ${whereSql}
+        ORDER BY ${orderSql}
+        LIMIT ${Number(pageSize)} OFFSET ${Number(offset)}`,
+        params
+      );
+
+      const attempts = rows.map((row) => {
+        const correct = Number(row.correct_count ?? 0);
+        const wrong = Number(row.wrong_count ?? 0);
+        const unanswered = Math.max(0, questionCount - (correct + wrong));
+        return {
+          sessionId: Number(row.session_id),
+          studentId: Number(row.student_id),
+          studentName: String(row.student_name),
+          studentEmail: String(row.student_email),
+          paperCode: row.paper_code ? String(row.paper_code) : null,
+          status: row.status,
+          startedAt: row.started_at,
+          endedAt: row.ended_at ?? null,
+          score: row.raw_score !== null && row.raw_score !== undefined ? Number(row.raw_score) : null,
+          totalMarks:
+            row.total_marks !== null && row.total_marks !== undefined
+              ? Number(row.total_marks)
+              : examTotalMarks,
+          percent: row.percentage !== null && row.percentage !== undefined ? Number(row.percentage) : null,
+          correct,
+          wrong,
+          unanswered,
+          trustScore: Number(row.trust_score ?? 0),
+          minTrustScore: Number(row.min_trust_score ?? exam.min_trust_score ?? 50),
+          integrityStatus: row.integrity_status ?? null,
+          violationCount: Number(row.violation_count ?? 0),
+          warningCount: Number(row.warning_count ?? 0),
+          extraMinutesGranted: Number(row.extra_minutes_granted ?? 0),
+          recordingAvailable: Number(row.rec_count ?? 0) > 0,
+        };
+      });
+
+      sendSuccess(res, {
+        examId,
+        summary,
+        attempts,
+        pagination: {
+          total,
+          page,
+          pageSize,
+          totalPages,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 // POST /api/exams (ADMIN)
 examsRouter.post(
   '/',

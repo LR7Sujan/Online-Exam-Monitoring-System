@@ -3,10 +3,15 @@ import { Maximize2, AlertOctagon } from 'lucide-react';
 
 interface FullscreenExitOverlayProps {
   isOpen: boolean;
+  penaltyLogged?: boolean;
   onReEnter: () => void;
 }
 
-export function FullscreenExitOverlay({ isOpen, onReEnter }: FullscreenExitOverlayProps) {
+export function FullscreenExitOverlay({
+  isOpen,
+  penaltyLogged = false,
+  onReEnter,
+}: FullscreenExitOverlayProps) {
   if (!isOpen) return null;
 
   return (
@@ -27,15 +32,25 @@ export function FullscreenExitOverlay({ isOpen, onReEnter }: FullscreenExitOverl
 
           <div className="space-y-1.5">
             <span className="font-mono text-[10px] uppercase tracking-widest text-amber-500 font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 inline-block">
-              KIOSK CONTAINER BREACH
+              {penaltyLogged ? 'KIOSK CONTAINER BREACH' : 'FULLSCREEN REQUIRED'}
             </span>
             <h3 className="text-xl font-bold text-foreground tracking-tight">
-              Fullscreen Mode Required
+              {penaltyLogged ? 'Fullscreen Mode Required' : 'Enter Fullscreen to Continue'}
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Exiting fullscreen mode violates proctoring integrity rules. A{' '}
-              <strong className="text-rose-500 font-mono">FULLSCREEN_EXIT</strong> penalty has been
-              logged. You must re-enter fullscreen immediately to proceed with your answers.
+              {penaltyLogged ? (
+                <>
+                  Exiting fullscreen mode violates proctoring integrity rules. A{' '}
+                  <strong className="text-rose-500 font-mono">FULLSCREEN_EXIT</strong> penalty has
+                  been logged. You must re-enter fullscreen immediately to proceed with your
+                  answers.
+                </>
+              ) : (
+                <>
+                  Fullscreen mode is required for this examination. Click below to enter fullscreen
+                  mode and continue with your answers.
+                </>
+              )}
             </p>
           </div>
 
@@ -45,7 +60,7 @@ export function FullscreenExitOverlay({ isOpen, onReEnter }: FullscreenExitOverl
             className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-md shadow-accent/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Maximize2 className="w-4 h-4" />
-            <span>Re-enter Fullscreen & Continue</span>
+            <span>{penaltyLogged ? 'Re-enter Fullscreen & Continue' : 'Enter Fullscreen & Continue'}</span>
           </button>
         </motion.div>
       </div>

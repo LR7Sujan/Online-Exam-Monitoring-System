@@ -51,6 +51,8 @@ export function PreExamChecklistModal({
   const [fullscreenActive, setFullscreenActive] = useState<boolean>(
     Boolean(typeof document !== 'undefined' && document.fullscreenElement)
   );
+  const [fullscreenAttempted, setFullscreenAttempted] = useState<boolean>(false);
+  const [fullscreenError, setFullscreenError] = useState<string | null>(null);
 
   // Step 4: System checks
   const [systemChecks, setSystemChecks] = useState<{
@@ -250,14 +252,19 @@ export function PreExamChecklistModal({
 
   // Request fullscreen for step 3
   const triggerFullscreen = async () => {
+    setFullscreenAttempted(true);
+    setFullscreenError(null);
     try {
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen();
-        setFullscreenActive(true);
       }
+      setFullscreenActive(Boolean(document.fullscreenElement));
     } catch (err) {
-      console.warn('Fullscreen entry denied, enabling kiosk container fallback:', err);
-      setFullscreenActive(true);
+      console.warn('Fullscreen entry denied in pre-exam checklist:', err);
+      setFullscreenActive(false);
+      setFullscreenError(
+        'Browser blocked fullscreen entry. You can still start and enter fullscreen from the exam prompt.'
+      );
     }
   };
 
@@ -299,6 +306,13 @@ export function PreExamChecklistModal({
   }, [onClose]);
 
   const handleComplete = useCallback(async () => {
+    // Request fullscreen synchronously inside the Start click user gesture (before any await)
+    // on document.documentElement so route transitions never unmount the fullscreen element.
+    if (typeof document !== 'undefined' && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {
+        // Browser refusal is handled non-punitively on StudentExamPage with Enter Fullscreen overlay
+      });
+    }
     // Preserve primaryStream for seamless handoff to StudentExamPage
     completingRef.current = true;
     isCancelledRef.current = true;
@@ -327,7 +341,7 @@ export function PreExamChecklistModal({
     : 'I acknowledge that all actions are recorded in an immutable audit ledger, penalties are automatically deducted, and falling below the threshold terminates my exam immediately.';
 
   const allStepsValid =
-    rulesAccepted && cameraActive && fullscreenActive && systemChecks.network;
+    rulesAccepted && cameraActive && (fullscreenActive || fullscreenAttempted) && systemChecks.network;
 
   return (
     <Modal
@@ -608,14 +622,19 @@ export function PreExamChecklistModal({
                   </div>
 
                   {!fullscreenActive && (
-                    <button
-                      type="button"
-                      onClick={triggerFullscreen}
-                      className="py-2.5 px-5 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-md shadow-accent/20 active:scale-[0.99] transition-all flex items-center gap-2 mx-auto cursor-pointer"
-                    >
-                      <Maximize2 className="w-4 h-4" />
-                      <span>Enter Lockdown Fullscreen</span>
-                    </button>
+                    <div className="space-y-2">
+                      {fullscreenError && (
+                        <p className="text-xs text-amber-500 font-medium">{fullscreenError}</p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={triggerFullscreen}
+                        className="py-2.5 px-5 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-md shadow-accent/20 active:scale-[0.99] transition-all flex items-center gap-2 mx-auto cursor-pointer"
+                      >
+                        <Maximize2 className="w-4 h-4" />
+                        <span>Enter Lockdown Fullscreen</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </motion.div>

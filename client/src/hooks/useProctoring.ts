@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
+import { violationReporter } from '../proctoring/violationReporter';
 import { api } from '../lib/api';
 import type { SessionStatus, ViolationCode } from '../types/domain';
 
@@ -17,6 +18,7 @@ export interface ViolationReportResponse {
   status: SessionStatus;
   sessionStatus?: SessionStatus;
   isTerminated?: boolean;
+  isPending?: boolean;
   debounced?: boolean;
   ignored?: boolean;
   reason?: string;
@@ -40,6 +42,7 @@ interface UseProctoringOptions {
   sessionId: number;
   sessionStatus: SessionStatus;
   enabled?: boolean;
+  isExamReady?: boolean;
   onViolationRecorded?: (data: ViolationReportResponse) => void;
   onTerminated?: (data: ViolationReportResponse) => void;
 }
@@ -48,21 +51,47 @@ export function useProctoring({
   sessionId,
   sessionStatus,
   enabled = true,
+  isExamReady = true,
   onViolationRecorded,
   onTerminated,
 }: UseProctoringOptions) {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(
-    Boolean(typeof document !== 'undefined' && (document.fullscreenElement || (typeof navigator !== 'undefined' && navigator.webdriver)))
+    Boolean(typeof document !== 'undefined' && document.fullscreenElement)
   );
+  const [fullscreenPenaltyIssued, setFullscreenPenaltyIssued] = useState<boolean>(false);
   const [activeWarning, setActiveWarning] = useState<ViolationReportResponse | null>(null);
   const [isDetectionPaused, setIsDetectionPaused] = useState<boolean>(false);
 
-  const lastReportedRef = useRef<Record<string, number>>({});
   const isTerminatedRef = useRef<boolean>(sessionStatus === 'TERMINATED_CHEATING');
   const activeWarningRef = useRef<ViolationReportResponse | null>(null);
   const isDetectionPausedRef = useRef<boolean>(false);
   const inFlightViolationRef = useRef<boolean>(false);
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isExamReadyRef = useRef<boolean>(isExamReady);
+  const isFullscreenConfirmedRef = useRef<boolean>(false);
+  const armingWindowUntilRef = useRef<number>(0);
+  const suppressBlurUntilRef = useRef<number>(0);
+  const isUnloadingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    isExamReadyRef.current = isExamReady;
+    if (!isExamReady) {
+      isFullscreenConfirmedRef.current = false;
+      armingWindowUntilRef.current = 0;
+      return;
+    }
+    const active = Boolean(typeof document !== 'undefined' && document.fullscreenElement);
+    setIsFullscreen(active);
+    if (active) {
+      isFullscreenConfirmedRef.current = true;
+      armingWindowUntilRef.current = Date.now() + 2000;
+      setFullscreenPenaltyIssued(false);
+    } else {
+      isFullscreenConfirmedRef.current = false;
+      armingWindowUntilRef.current = 0;
+      setFullscreenPenaltyIssued(false);
+    }
+  }, [isExamReady]);
 
   useEffect(() => {
     activeWarningRef.current = activeWarning;
@@ -107,7 +136,8 @@ export function useProctoring({
     async (
       code: ViolationCode,
       evidenceMeta?: Record<string, unknown>,
-      snapshot?: Promise<string | null> | string | null
+      snapshot?: Promise<string | null> | string | null,
+      options: { beaconOnUnload?: boolean } = {}
     ) => {
       if (
         !enabled ||
@@ -120,30 +150,55 @@ export function useProctoring({
         return;
       }
 
-      const now = Date.now();
-      const lastTs = lastReportedRef.current[code] ?? 0;
-      // Client-side 3-second debounce per violation code (never delays first event of a code)
-      if (lastTs > 0 && now - lastTs < 3000) {
+      // First event of a code is never debounced; only suppress repeats within 3s after a send
+      if (violationReporter.shouldSuppressRepeat(code)) {
         return;
       }
-      lastReportedRef.current[code] = now;
+      violationReporter.markSent(code);
       inFlightViolationRef.current = true;
 
+      // Instant feedback: show pending warning immediately while server confirms
+      if (!options.beaconOnUnload) {
+        const pendingState: ViolationReportResponse = {
+          sessionId,
+          violationCode: code,
+          trustScore: 100,
+          minTrustScore: 50,
+          status: 'IN_PROGRESS',
+          isPending: true,
+        };
+        activeWarningRef.current = pendingState;
+        setActiveWarning(pendingState);
+      }
+
       try {
-        // REPORT FIRST: send violation immediately without awaiting snapshot encode/upload
-        const res = await api.post<ViolationReportResponse>(
-          `/sessions/${sessionId}/violation`,
+        const sendResult = await violationReporter.send(
+          sessionId,
+          code,
           {
-            code,
-            evidenceMeta: {
-              ...evidenceMeta,
-              userAgent: navigator.userAgent,
-              timestamp: new Date().toISOString(),
-            },
-          }
+            ...evidenceMeta,
+            userAgent: navigator.userAgent,
+            timestamp: new Date().toISOString(),
+          },
+          options
         );
 
+        if (!sendResult.ok || !sendResult.data) {
+          // Offline/queued or failed: close pending screen quietly (never show unconfirmed final penalty)
+          activeWarningRef.current = null;
+          setActiveWarning(null);
+          setIsDetectionPaused(false);
+          isDetectionPausedRef.current = false;
+          return;
+        }
+
+        const res = sendResult.data;
         if (res.debounced || res.ignored) {
+          // Server ignored (warning pending / grace window / debounced): close pending screen quietly
+          activeWarningRef.current = null;
+          setActiveWarning(null);
+          setIsDetectionPaused(false);
+          isDetectionPausedRef.current = false;
           return;
         }
 
@@ -154,12 +209,14 @@ export function useProctoring({
           violationCode: (res.violationCode ?? res.code ?? code) as ViolationCode,
           trustScore: normalizedScore,
           status: normalizedStatus,
+          isPending: false,
           isTerminated: normalizedStatus === 'TERMINATED_CHEATING' || res.isTerminated,
           snapshotUrl: res.snapshotUrl ?? null,
           snapshot_url: res.snapshot_url ?? null,
         };
 
-        // Render warning screen from the response at once
+        // Render confirmed penalty and warning screen from authoritative server response
+        activeWarningRef.current = normalizedRes;
         setActiveWarning(normalizedRes);
         onViolationRecorded?.(normalizedRes);
 
@@ -168,43 +225,58 @@ export function useProctoring({
           onTerminated?.(normalizedRes);
         }
 
-        // UPLOAD LATER: background upload snapshot and attach to log
+        // Background snapshot upload (never blocks violation POST or warning UI)
         if (res.logId && snapshot) {
-          (async () => {
-            try {
-              const snap = typeof snapshot === 'string' ? snapshot : await snapshot;
-              if (!snap) return;
-
-              const patchRes = await api.patch<{ success: boolean; snapshotUrl: string }>(
-                `/logs/${res.logId}/snapshot`,
-                { snapshot: snap }
-              );
-
-              if (patchRes?.snapshotUrl) {
-                setActiveWarning((prev) => {
-                  if (prev && (prev.logId === res.logId || prev.warning?.logId === res.logId)) {
-                    return {
-                      ...prev,
-                      snapshotUrl: patchRes.snapshotUrl,
-                      snapshot_url: patchRes.snapshotUrl,
-                    };
-                  }
-                  return prev;
-                });
+          violationReporter.uploadSnapshotInBackground(res.logId, snapshot, (snapshotUrl) => {
+            setActiveWarning((prev) => {
+              if (prev && (prev.logId === res.logId || prev.warning?.logId === res.logId)) {
+                return { ...prev, snapshotUrl, snapshot_url: snapshotUrl };
               }
-            } catch (snapErr) {
-              console.warn('[Proctoring] Background snapshot upload failed:', snapErr);
-            }
-          })();
+              return prev;
+            });
+          });
         }
       } catch (err) {
         console.warn('[Proctoring] Failed to transmit violation:', err);
+        activeWarningRef.current = null;
+        setActiveWarning(null);
+        setIsDetectionPaused(false);
+        isDetectionPausedRef.current = false;
       } finally {
         inFlightViolationRef.current = false;
       }
     },
     [enabled, sessionId, onViolationRecorded, onTerminated]
   );
+
+  // Flush any offline-queued violations immediately on reconnect or mount
+  useEffect(() => {
+    if (!enabled || !sessionId || sessionStatus !== 'IN_PROGRESS') return;
+    const handleOnline = () => {
+      void violationReporter.flushOfflineQueue(sessionId, (res) => {
+        const normalizedScore = res.trustScore ?? res.currentTrustScore ?? res.trust_score ?? 100;
+        const normalizedStatus = res.status ?? res.sessionStatus ?? 'IN_PROGRESS';
+        const normalizedRes: ViolationReportResponse = {
+          ...res,
+          violationCode: (res.violationCode ?? res.code ?? 'UNAUTHORIZED_ACTION') as ViolationCode,
+          trustScore: normalizedScore,
+          status: normalizedStatus,
+          isPending: false,
+          isTerminated: normalizedStatus === 'TERMINATED_CHEATING' || res.isTerminated,
+        };
+        activeWarningRef.current = normalizedRes;
+        setActiveWarning(normalizedRes);
+        onViolationRecorded?.(normalizedRes);
+        if (normalizedRes.isTerminated) {
+          isTerminatedRef.current = true;
+          onTerminated?.(normalizedRes);
+        }
+      });
+    };
+    void handleOnline();
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [enabled, sessionId, sessionStatus, onViolationRecorded, onTerminated]);
 
   const clearWarning = useCallback(async () => {
     const warningId = activeWarning?.warning?.warningId;
@@ -236,16 +308,24 @@ export function useProctoring({
   }, [sessionId, activeWarning]);
 
   const requestFullscreen = useCallback(async () => {
+    // Ignore transient blur caused by the browser's fullscreen prompt
+    suppressBlurUntilRef.current = Date.now() + 1500;
     try {
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen();
       }
-      setIsFullscreen(true);
+      const active = Boolean(document.fullscreenElement);
+      setIsFullscreen(active);
+      if (active) {
+        setFullscreenPenaltyIssued(false);
+        if (isExamReadyRef.current) {
+          isFullscreenConfirmedRef.current = true;
+          armingWindowUntilRef.current = Date.now() + 2000;
+        }
+      }
     } catch (err) {
       console.warn('[Proctoring] Fullscreen request rejected:', err);
-      if (typeof navigator !== 'undefined' && navigator.webdriver) {
-        setIsFullscreen(true);
-      }
+      setIsFullscreen(Boolean(document.fullscreenElement));
     }
   }, []);
 
@@ -254,68 +334,108 @@ export function useProctoring({
       return;
     }
 
-    // 1. Visibility Change & Window Blur -> TAB_SWITCH
+    // 1. Visibility Change & Window Blur -> TAB_SWITCH (deduped within 1s; ignore unload/reload transitions)
+    const handleBeforeUnload = () => {
+      isUnloadingRef.current = true;
+      setTimeout(() => {
+        isUnloadingRef.current = false;
+      }, 1500);
+    };
+
     const handleVisibilityChange = () => {
-      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
+      if (isUnloadingRef.current || activeWarningRef.current !== null || isDetectionPausedRef.current) return;
       if (document.hidden) {
+        if (violationReporter.isDuplicateIncident('TAB_SWITCH', 1000)) return;
         reportViolation('TAB_SWITCH', { trigger: 'visibilitychange_hidden' });
       }
     };
 
     const handleWindowBlur = () => {
-      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
+      if (isUnloadingRef.current || activeWarningRef.current !== null || isDetectionPausedRef.current) return;
+      if (Date.now() < suppressBlurUntilRef.current) return;
+      if (violationReporter.isDuplicateIncident('TAB_SWITCH', 1000)) return;
       reportViolation('TAB_SWITCH', { trigger: 'window_blur' });
     };
 
-    // 2. Fullscreen Change -> FULLSCREEN_EXIT
+    // 2. Fullscreen Change -> FULLSCREEN_EXIT (armed only after exam is ready + fullscreen confirmed + 2s window)
     const handleFullscreenChange = () => {
-      const active = Boolean(
-        document.fullscreenElement || (typeof navigator !== 'undefined' && navigator.webdriver)
-      );
+      const active = Boolean(document.fullscreenElement);
       setIsFullscreen(active);
-      if (!active) {
-        if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
-        reportViolation('FULLSCREEN_EXIT', { trigger: 'fullscreen_exit' });
+      if (active) {
+        setFullscreenPenaltyIssued(false);
+        if (isExamReadyRef.current) {
+          isFullscreenConfirmedRef.current = true;
+          armingWindowUntilRef.current = Date.now() + 2000;
+        }
+        return;
+      }
+
+      if (!isExamReadyRef.current || !isFullscreenConfirmedRef.current) return;
+      if (Date.now() < armingWindowUntilRef.current) return;
+      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
+
+      setFullscreenPenaltyIssued(true);
+      reportViolation('FULLSCREEN_EXIT', { trigger: 'fullscreen_exit' });
+    };
+
+    // 3. Clipboard, Context Menu, Selection & Drag -> COPY_PASTE (deduped within 350ms)
+    const reportCopyPaste = (action: string, e?: Event) => {
+      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
+      if (e) e.preventDefault();
+      if (violationReporter.isDuplicateIncident('COPY_PASTE', 350)) return;
+      reportViolation('COPY_PASTE', { action });
+    };
+
+    const handleCopy = (e: ClipboardEvent) => reportCopyPaste('copy', e);
+    const handleCut = (e: ClipboardEvent) => reportCopyPaste('cut', e);
+    const handlePaste = (e: ClipboardEvent) => reportCopyPaste('paste', e);
+    const handleContextMenu = (e: MouseEvent) => reportCopyPaste('contextmenu', e);
+    const handleSelectStart = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (target?.closest('[data-question-text="true"], .select-none')) {
+        reportCopyPaste('selectstart', e);
       }
     };
-
-    // 3. Clipboard & Context Menu -> COPY_PASTE
-    const handleCopy = (e: ClipboardEvent) => {
-      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
-      e.preventDefault();
-      reportViolation('COPY_PASTE', { action: 'copy' });
+    const handleDragStart = (e: DragEvent) => {
+      reportCopyPaste('dragstart', e);
     };
 
-    const handleCut = (e: ClipboardEvent) => {
-      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
-      e.preventDefault();
-      reportViolation('COPY_PASTE', { action: 'cut' });
-    };
-
-    const handlePaste = (e: ClipboardEvent) => {
-      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
-      e.preventDefault();
-      reportViolation('COPY_PASTE', { action: 'paste' });
-    };
-
-    const handleContextMenu = (e: MouseEvent) => {
-      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
-      e.preventDefault();
-      reportViolation('COPY_PASTE', { action: 'contextmenu' });
-    };
-
-    // 4. Keyboard Shortcuts for Inspection (F12, Ctrl+Shift+I/J/C, Ctrl+U) -> DEVTOOLS_OPEN
+    // 4. Keyboard Shortcuts (DevTools + Clipboard/PrintScreen)
     const handleKeyDown = (e: KeyboardEvent) => {
       if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
+      const keyLower = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+
       const isDevToolsKey =
         e.key === 'F12' ||
-        (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) ||
-        (e.ctrlKey && (e.key === 'U' || e.key === 'u'));
+        (e.ctrlKey && e.shiftKey && (keyLower === 'i' || keyLower === 'j' || keyLower === 'c')) ||
+        (e.metaKey && e.altKey && (keyLower === 'i' || keyLower === 'j' || keyLower === 'c')) ||
+        (mod && keyLower === 'u');
 
       if (isDevToolsKey) {
         e.preventDefault();
         e.stopPropagation();
         reportViolation('DEVTOOLS_OPEN', { trigger: 'keyboard_shortcut', key: e.key });
+        return;
+      }
+
+      const isClipboardShortcut =
+        (mod && (keyLower === 'c' || keyLower === 'x' || keyLower === 'v' || keyLower === 'a')) ||
+        (e.ctrlKey && e.key === 'Insert') ||
+        (e.shiftKey && e.key === 'Insert');
+
+      if (isClipboardShortcut) {
+        reportCopyPaste(`keydown_${keyLower}`, e);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
+      if (e.key === 'PrintScreen') {
+        reportCopyPaste('printscreen', e);
       }
     };
 
@@ -335,6 +455,7 @@ export function useProctoring({
       }
     }, 2000);
 
+    window.addEventListener('beforeunload', handleBeforeUnload);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
@@ -342,9 +463,13 @@ export function useProctoring({
     document.addEventListener('cut', handleCut);
     document.addEventListener('paste', handlePaste);
     document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('selectstart', handleSelectStart);
+    document.addEventListener('dragstart', handleDragStart);
     window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keyup', handleKeyUp, true);
 
     return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
@@ -352,13 +477,17 @@ export function useProctoring({
       document.removeEventListener('cut', handleCut);
       document.removeEventListener('paste', handlePaste);
       document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('selectstart', handleSelectStart);
+      document.removeEventListener('dragstart', handleDragStart);
       window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
       clearInterval(devToolsInterval);
     };
   }, [enabled, sessionId, sessionStatus, reportViolation]);
 
   return {
     isFullscreen,
+    fullscreenPenaltyIssued,
     activeWarning,
     setActiveWarning,
     clearWarning,

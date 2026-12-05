@@ -256,7 +256,23 @@ export function ProctorDashboardPage({ initialTab = 'monitor' }: { initialTab?: 
       };
       setLiveFeed((prev) => [newItem, ...prev.slice(0, 39)]);
 
-      // 4. Shake the specific student tile
+      // 4. Optimistically update live monitor tile immediately, then shake & batch-sync
+      queryClient.setQueriesData<ProctorLiveMonitorRow[]>(
+        { queryKey: ['proctor-live-monitor'] },
+        (old) => {
+          if (!old) return old;
+          return old.map((row) =>
+            row.session_id === payload.sessionId
+              ? {
+                  ...row,
+                  trust_score: score,
+                  status: payload.status ?? payload.sessionStatus ?? row.status,
+                  total_violations: (row.total_violations ?? 0) + 1,
+                }
+              : row
+          );
+        }
+      );
       triggerTileShake(payload.sessionId);
 
       // 5. Invalidate cached queries batched via rAF

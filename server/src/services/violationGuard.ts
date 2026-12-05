@@ -3,7 +3,41 @@ import { sendError } from '../utils/response.js';
 import { env } from '../config/env.js';
 
 const DEBOUNCE_MS = 3000;
+const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
 const recentViolations = new Map<string, number>();
+const idempotencyResults = new Map<string, { status: number; data: unknown; expiresAt: number }>();
+
+export function getCachedIdempotentViolation(
+  sessionId: number,
+  idempotencyKey?: string
+): { status: number; data: unknown } | null {
+  if (!idempotencyKey) return null;
+  const key = `${sessionId}:${idempotencyKey}`;
+  const entry = idempotencyResults.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    idempotencyResults.delete(key);
+    return null;
+  }
+  return { status: entry.status, data: entry.data };
+}
+
+export function setCachedIdempotentViolation(
+  sessionId: number,
+  idempotencyKey: string | undefined,
+  status: number,
+  data: unknown
+): void {
+  if (!idempotencyKey) return;
+  const now = Date.now();
+  const key = `${sessionId}:${idempotencyKey}`;
+  idempotencyResults.set(key, { status, data, expiresAt: now + IDEMPOTENCY_TTL_MS });
+  if (idempotencyResults.size > 5000) {
+    for (const [k, v] of idempotencyResults.entries()) {
+      if (now > v.expiresAt) idempotencyResults.delete(k);
+    }
+  }
+}
 
 export function shouldDebounceViolation(
   sessionId: number,

@@ -17,8 +17,8 @@ export class PollingRealtimeAdapter implements ClientRealtimeAdapter {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private isDestroyed = false;
   private isPolling = false;
-  private backoffMs = 2500;
-  private readonly defaultPollInterval = 2500;
+  private backoffMs = 350;
+  private readonly defaultPollInterval = 350;
 
   // channel -> eventName -> Set of handlers
   private subscriptions = new Map<string, Map<string, Set<EventCallback<any>>>>();

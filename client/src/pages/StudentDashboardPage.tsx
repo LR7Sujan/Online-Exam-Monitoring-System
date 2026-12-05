@@ -93,6 +93,9 @@ export function StudentDashboardPage() {
   const handleStartClick = (exam: ExamItem) => {
     setStartError(null);
     if (exam.session_id && exam.session_status === 'IN_PROGRESS') {
+      if (typeof document !== 'undefined' && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
       navigate(`/student/session/${exam.session_id}`);
       return;
     }

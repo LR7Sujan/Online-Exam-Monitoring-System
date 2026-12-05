@@ -39,6 +39,7 @@ import {
   DeleteExamModal,
   ExamStatusMenu,
 } from '../../components/admin/ExamLifecycleModals';
+import { ExamAttemptsCard } from '../../components/admin/ExamAttemptsCard';
 
 interface QuestionItem {
   id: number;
@@ -1801,6 +1802,9 @@ export function ExamDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Student Attempts & Scorecard Summary */}
+      <ExamAttemptsCard examId={exam.id} examTitle={exam.title} basePath="/admin" />
 
       {/* Confirmation Modals */}
       <UnpublishConfirmModal

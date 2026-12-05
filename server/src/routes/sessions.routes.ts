@@ -20,6 +20,8 @@ import {
   mapQuestionForStudent,
 } from '../services/paperGenerator.js';
 import {
+  getCachedIdempotentViolation,
+  setCachedIdempotentViolation,
   shouldDebounceViolation,
   violationRateLimiter,
 } from '../services/violationGuard.js';
@@ -141,6 +143,8 @@ const reportViolationSchema = z
   .object({
     code: z.string().trim().min(2).max(40).optional(),
     violationCode: z.string().trim().min(2).max(40).optional(),
+    idempotencyKey: z.string().trim().min(8).max(128).optional(),
+    clientTimestamp: z.string().optional(),
     snapshot: z.string().optional().nullable(),
     snapshot_url: z.string().optional().nullable(),
     snapshotUrl: z.string().optional().nullable(),
@@ -717,11 +721,26 @@ sessionsRouter.post(
   validate({ params: sessionIdParamSchema, body: reportViolationSchema }),
   async (req: AuthenticatedRequest, res, next) => {
     const startHr = process.hrtime.bigint();
+    const receivedAtIso = new Date().toISOString();
+    const timingDebug =
+      process.env.DEBUG_VIOLATION_TIMING === '1' || process.env.PROCTOR_TIMING_DEBUG === '1';
     let connection: Awaited<ReturnType<typeof pool.getConnection>> | null = null;
     try {
       const { sessionId } = req.params as unknown as z.infer<typeof sessionIdParamSchema>;
       const body = req.body as z.infer<typeof reportViolationSchema>;
       const code = (body.code ?? body.violationCode ?? '').toUpperCase();
+      const headerIdem = req.header('idempotency-key');
+      const idempotencyKey = (body.idempotencyKey ?? headerIdem ?? '').trim() || undefined;
+
+      const cachedIdem = getCachedIdempotentViolation(sessionId, idempotencyKey);
+      if (cachedIdem) {
+        sendSuccess(
+          res,
+          { ...(cachedIdem.data as Record<string, unknown>), deduplicated: true },
+          cachedIdem.status
+        );
+        return;
+      }
 
       const vType = await getCachedViolationType(code);
       if (!vType) {
@@ -962,6 +981,7 @@ sessionsRouter.post(
       await connection.commit();
       connection.release();
       connection = null;
+      const committedMs = Number(process.hrtime.bigint() - startHr) / 1e6;
 
       const newWarningCount = (lockedSession.warning_count ?? 0) + 1;
       const warningPayload = {
@@ -982,25 +1002,24 @@ sessionsRouter.post(
       const elapsedMs = Number(process.hrtime.bigint() - startHr) / 1e6;
       res.setHeader('X-Response-Time-Ms', elapsedMs.toFixed(2));
 
+      const responseData = {
+        logId,
+        code: vType.code,
+        penaltyApplied: vType.penalty_points,
+        trust_score: newTrustScore,
+        trustScore: newTrustScore,
+        minTrustScore,
+        status: newStatus,
+        snapshot_url: signedSnapshotUrl ?? savedSnapshotUrl,
+        snapshotUrl: signedSnapshotUrl ?? savedSnapshotUrl,
+        debounced: false,
+        serverElapsedMs: elapsedMs,
+        warning: warningPayload,
+      };
+      setCachedIdempotentViolation(sessionId, idempotencyKey, 201, responseData);
+
       // Respond before emitting to sockets
-      sendSuccess(
-        res,
-        {
-          logId,
-          code: vType.code,
-          penaltyApplied: vType.penalty_points,
-          trust_score: newTrustScore,
-          trustScore: newTrustScore,
-          minTrustScore,
-          status: newStatus,
-          snapshot_url: signedSnapshotUrl ?? savedSnapshotUrl,
-          snapshotUrl: signedSnapshotUrl ?? savedSnapshotUrl,
-          debounced: false,
-          serverElapsedMs: elapsedMs,
-          warning: warningPayload,
-        },
-        201
-      );
+      sendSuccess(res, responseData, 201);
 
       // Async broadcast via setImmediate
       setImmediate(() => {
@@ -1011,6 +1030,18 @@ sessionsRouter.post(
         });
 
         emitWarningIssued(lockedSession.student_id, sessionId, warningPayload);
+        if (timingDebug) {
+          const publishedMs = Number(process.hrtime.bigint() - startHr) / 1e6;
+          console.info('[ViolationTiming]', {
+            sessionId,
+            code: vType.code,
+            idempotencyKey,
+            eventTime: body.clientTimestamp ?? (meta?.timestamp as string | undefined) ?? null,
+            receivedAt: receivedAtIso,
+            committedMs: Number(committedMs.toFixed(2)),
+            publishedMs: Number(publishedMs.toFixed(2)),
+          });
+        }
       });
     } catch (err) {
       if (connection) {

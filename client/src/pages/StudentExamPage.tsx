@@ -118,6 +118,7 @@ export function StudentExamPage() {
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState<boolean>(false);
   const floatingBarRef = useRef<HTMLDivElement | null>(null);
   const [floatingBarHeight, setFloatingBarHeight] = useState<number>(72);
+  const mountTimeRef = useRef<number>(Date.now());
 
   useEffect(() => {
     const el = floatingBarRef.current;
@@ -273,9 +274,15 @@ export function StudentExamPage() {
     },
   });
 
-  // 5. Proctoring Listeners Hook
+  // 5. Proctoring Listeners Hook (armed only after exam screen is ready and first question is rendered)
+  const isExamReady =
+    sessionStatus === 'IN_PROGRESS' &&
+    !sessionQuery.isLoading &&
+    (sessionQuery.data?.questions?.length ?? 0) > 0;
+
   const {
     isFullscreen,
+    fullscreenPenaltyIssued,
     activeWarning,
     setActiveWarning,
     clearWarning,
@@ -286,6 +293,7 @@ export function StudentExamPage() {
     sessionId: numericSessionId,
     sessionStatus,
     enabled: sessionStatus === 'IN_PROGRESS',
+    isExamReady,
     onViolationRecorded: (data: ViolationReportResponse) => {
       setTrustScore(data.trustScore);
       setSessionStatus(data.status);
@@ -517,6 +525,11 @@ export function StudentExamPage() {
       snapshotUrl?: string | null;
     }) => {
       if (payload.sessionId !== numericSessionId) return;
+      // Ignore historical warning:issued events replayed from since=0 on page reload;
+      // genuinely unacknowledged warnings are restored authoritatively via metaQuery.pendingWarning.
+      if (payload.issuedAt && new Date(payload.issuedAt).getTime() < mountTimeRef.current - 2000) {
+        return;
+      }
       setTrustScore(payload.trustScoreAfter);
       metaQuery.refetch();
       setActiveWarning({
@@ -692,13 +705,34 @@ export function StudentExamPage() {
     }
   }, [secondsLeft, sessionStatus, maxExtensionMins, extensionRequest, submitMutation, timerReconnecting]);
 
-  // Stop all media and exit fullscreen on unmount (leaving route)
+  // Report system note to proctor if fullscreen could not be entered at exam ready (no penalty)
+  const reportedFsRefusalRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (!isExamReady || reportedFsRefusalRef.current) return;
+    if (typeof document !== 'undefined' && !document.fullscreenElement) {
+      reportedFsRefusalRef.current = true;
+      const sock = getSocket(token);
+      sock?.emit('sensor:dropped', {
+        sessionId: numericSessionId,
+        device: 'fullscreen',
+        reason: 'Fullscreen unavailable at exam start; waiting for student gesture.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }, [isExamReady, numericSessionId, token]);
+
+  // Stop all media and exit fullscreen only on real route unmount (leaving /student/session/:id),
+  // never during React StrictMode's simulated unmount/remount cycle on the same route.
   useEffect(() => {
     return () => {
-      mediaSession.stopAll();
-      if (typeof document !== 'undefined' && document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
+      setTimeout(() => {
+        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/student/session/')) {
+          mediaSession.stopAll();
+          if (typeof document !== 'undefined' && document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          }
+        }
+      }, 0);
     };
   }, []);
 
@@ -1394,7 +1428,8 @@ export function StudentExamPage() {
 
       {/* Fullscreen Exit Blocking Overlay */}
       <FullscreenExitOverlay
-        isOpen={!isFullscreen && sessionStatus === 'IN_PROGRESS'}
+        isOpen={!isFullscreen && sessionStatus === 'IN_PROGRESS' && activeWarning === null}
+        penaltyLogged={fullscreenPenaltyIssued}
         onReEnter={requestFullscreen}
       />
 
