@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
-import { violationReporter } from '../proctoring/violationReporter';
+import { violationReporter, type SnapshotStatus } from '../proctoring/violationReporter';
+import { captureWebcamSnapshotAsync } from '../utils/faceDetector';
 import { api } from '../lib/api';
 import type { SessionStatus, ViolationCode } from '../types/domain';
 
@@ -24,6 +25,8 @@ export interface ViolationReportResponse {
   reason?: string;
   snapshotUrl?: string | null;
   snapshot_url?: string | null;
+  snapshotStatus?: SnapshotStatus | null;
+  snapshot_status?: SnapshotStatus | null;
   warning?: {
     warningId: number;
     sessionId: number;
@@ -43,6 +46,8 @@ interface UseProctoringOptions {
   sessionStatus: SessionStatus;
   enabled?: boolean;
   isExamReady?: boolean;
+  videoRef?: React.RefObject<HTMLVideoElement | null>;
+  cameraActive?: boolean;
   onViolationRecorded?: (data: ViolationReportResponse) => void;
   onTerminated?: (data: ViolationReportResponse) => void;
 }
@@ -52,6 +57,8 @@ export function useProctoring({
   sessionStatus,
   enabled = true,
   isExamReady = true,
+  videoRef,
+  cameraActive = false,
   onViolationRecorded,
   onTerminated,
 }: UseProctoringOptions) {
@@ -72,6 +79,30 @@ export function useProctoring({
   const armingWindowUntilRef = useRef<number>(0);
   const suppressBlurUntilRef = useRef<number>(0);
   const isUnloadingRef = useRef<boolean>(false);
+  const cameraActiveRef = useRef<boolean>(cameraActive);
+  cameraActiveRef.current = cameraActive;
+
+  const captureImmediateSnapshot = useCallback(
+    (code: ViolationCode): {
+      snapshot: Promise<string | null> | null;
+      hadCamera: boolean;
+      snapshotStatus: SnapshotStatus | null;
+    } => {
+      const video = videoRef?.current;
+      const srcStream = video?.srcObject instanceof MediaStream ? video.srcObject : null;
+      const hasLiveTrack = srcStream
+        ? srcStream.getVideoTracks().some((t) => t.readyState === 'live')
+        : Boolean(cameraActiveRef.current);
+
+      if (!video || !cameraActiveRef.current || !hasLiveTrack) {
+        return { snapshot: null, hadCamera: false, snapshotStatus: 'CAMERA_UNAVAILABLE' };
+      }
+
+      const promise = captureWebcamSnapshotAsync(video, { violationCode: code });
+      return { snapshot: promise, hadCamera: true, snapshotStatus: null };
+    },
+    [videoRef]
+  );
 
   useEffect(() => {
     isExamReadyRef.current = isExamReady;
@@ -137,7 +168,11 @@ export function useProctoring({
       code: ViolationCode,
       evidenceMeta?: Record<string, unknown>,
       snapshot?: Promise<string | null> | string | null,
-      options: { beaconOnUnload?: boolean } = {}
+      options: {
+        beaconOnUnload?: boolean;
+        snapshotStatus?: SnapshotStatus | null;
+        hadCamera?: boolean;
+      } = {}
     ) => {
       if (
         !enabled ||
@@ -156,6 +191,17 @@ export function useProctoring({
       }
       violationReporter.markSent(code);
       inFlightViolationRef.current = true;
+
+      // If caller didn't pre-capture or specify snapshotStatus, capture immediately now
+      let resolvedSnapshot = snapshot;
+      let resolvedStatus = options.snapshotStatus ?? null;
+      let hadCamera = options.hadCamera ?? Boolean(snapshot);
+      if ((snapshot === undefined || snapshot === null) && !resolvedStatus) {
+        const cap = captureImmediateSnapshot(code);
+        resolvedSnapshot = cap.snapshot;
+        resolvedStatus = cap.snapshotStatus;
+        hadCamera = cap.hadCamera;
+      }
 
       // Instant feedback: show pending warning immediately while server confirms
       if (!options.beaconOnUnload) {
@@ -180,7 +226,7 @@ export function useProctoring({
             userAgent: navigator.userAgent,
             timestamp: new Date().toISOString(),
           },
-          options
+          { ...options, snapshotStatus: resolvedStatus }
         );
 
         if (!sendResult.ok || !sendResult.data) {
@@ -226,15 +272,25 @@ export function useProctoring({
         }
 
         // Background snapshot upload (never blocks violation POST or warning UI)
-        if (res.logId && snapshot) {
-          violationReporter.uploadSnapshotInBackground(res.logId, snapshot, (snapshotUrl) => {
-            setActiveWarning((prev) => {
-              if (prev && (prev.logId === res.logId || prev.warning?.logId === res.logId)) {
-                return { ...prev, snapshotUrl, snapshot_url: snapshotUrl };
-              }
-              return prev;
-            });
-          });
+        if (res.logId && (resolvedSnapshot || hadCamera)) {
+          violationReporter.uploadSnapshotInBackground(
+            res.logId,
+            resolvedSnapshot ?? null,
+            (snapshotUrl, snapshotStatus) => {
+              setActiveWarning((prev) => {
+                if (prev && (prev.logId === res.logId || prev.warning?.logId === res.logId)) {
+                  return {
+                    ...prev,
+                    snapshotUrl: snapshotUrl ?? prev.snapshotUrl,
+                    snapshot_url: snapshotUrl ?? prev.snapshot_url,
+                    snapshotStatus: snapshotStatus ?? prev.snapshotStatus,
+                  };
+                }
+                return prev;
+              });
+            },
+            hadCamera
+          );
         }
       } catch (err) {
         console.warn('[Proctoring] Failed to transmit violation:', err);
@@ -246,13 +302,26 @@ export function useProctoring({
         inFlightViolationRef.current = false;
       }
     },
-    [enabled, sessionId, onViolationRecorded, onTerminated]
+    [enabled, sessionId, onViolationRecorded, onTerminated, captureImmediateSnapshot]
   );
 
-  // Flush any offline-queued violations immediately on reconnect or mount
+  // Flush any offline-queued violations & snapshots immediately on reconnect or mount
   useEffect(() => {
     if (!enabled || !sessionId || sessionStatus !== 'IN_PROGRESS') return;
     const handleOnline = () => {
+      void violationReporter.flushOfflineSnapshotQueue((logId, snapshotUrl, snapshotStatus) => {
+        setActiveWarning((prev) => {
+          if (prev && (prev.logId === logId || prev.warning?.logId === logId)) {
+            return {
+              ...prev,
+              snapshotUrl: snapshotUrl ?? prev.snapshotUrl,
+              snapshot_url: snapshotUrl ?? prev.snapshot_url,
+              snapshotStatus: snapshotStatus ?? prev.snapshotStatus,
+            };
+          }
+          return prev;
+        });
+      });
       void violationReporter.flushOfflineQueue(sessionId, (res) => {
         const normalizedScore = res.trustScore ?? res.currentTrustScore ?? res.trust_score ?? 100;
         const normalizedStatus = res.status ?? res.sessionStatus ?? 'IN_PROGRESS';
@@ -346,7 +415,11 @@ export function useProctoring({
       if (isUnloadingRef.current || activeWarningRef.current !== null || isDetectionPausedRef.current) return;
       if (document.hidden) {
         if (violationReporter.isDuplicateIncident('TAB_SWITCH', 1000)) return;
-        reportViolation('TAB_SWITCH', { trigger: 'visibilitychange_hidden' });
+        const cap = captureImmediateSnapshot('TAB_SWITCH');
+        reportViolation('TAB_SWITCH', { trigger: 'visibilitychange_hidden' }, cap.snapshot, {
+          hadCamera: cap.hadCamera,
+          snapshotStatus: cap.snapshotStatus,
+        });
       }
     };
 
@@ -354,7 +427,11 @@ export function useProctoring({
       if (isUnloadingRef.current || activeWarningRef.current !== null || isDetectionPausedRef.current) return;
       if (Date.now() < suppressBlurUntilRef.current) return;
       if (violationReporter.isDuplicateIncident('TAB_SWITCH', 1000)) return;
-      reportViolation('TAB_SWITCH', { trigger: 'window_blur' });
+      const cap = captureImmediateSnapshot('TAB_SWITCH');
+      reportViolation('TAB_SWITCH', { trigger: 'window_blur' }, cap.snapshot, {
+        hadCamera: cap.hadCamera,
+        snapshotStatus: cap.snapshotStatus,
+      });
     };
 
     // 2. Fullscreen Change -> FULLSCREEN_EXIT (armed only after exam is ready + fullscreen confirmed + 2s window)
@@ -375,7 +452,11 @@ export function useProctoring({
       if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
 
       setFullscreenPenaltyIssued(true);
-      reportViolation('FULLSCREEN_EXIT', { trigger: 'fullscreen_exit' });
+      const cap = captureImmediateSnapshot('FULLSCREEN_EXIT');
+      reportViolation('FULLSCREEN_EXIT', { trigger: 'fullscreen_exit' }, cap.snapshot, {
+        hadCamera: cap.hadCamera,
+        snapshotStatus: cap.snapshotStatus,
+      });
     };
 
     // 3. Clipboard, Context Menu, Selection & Drag -> COPY_PASTE (deduped within 350ms)
@@ -383,7 +464,11 @@ export function useProctoring({
       if (activeWarningRef.current !== null || isDetectionPausedRef.current) return;
       if (e) e.preventDefault();
       if (violationReporter.isDuplicateIncident('COPY_PASTE', 350)) return;
-      reportViolation('COPY_PASTE', { action });
+      const cap = captureImmediateSnapshot('COPY_PASTE');
+      reportViolation('COPY_PASTE', { action }, cap.snapshot, {
+        hadCamera: cap.hadCamera,
+        snapshotStatus: cap.snapshotStatus,
+      });
     };
 
     const handleCopy = (e: ClipboardEvent) => reportCopyPaste('copy', e);
@@ -418,7 +503,11 @@ export function useProctoring({
       if (isDevToolsKey) {
         e.preventDefault();
         e.stopPropagation();
-        reportViolation('DEVTOOLS_OPEN', { trigger: 'keyboard_shortcut', key: e.key });
+        const cap = captureImmediateSnapshot('DEVTOOLS_OPEN');
+        reportViolation('DEVTOOLS_OPEN', { trigger: 'keyboard_shortcut', key: e.key }, cap.snapshot, {
+          hadCamera: cap.hadCamera,
+          snapshotStatus: cap.snapshotStatus,
+        });
         return;
       }
 
@@ -447,10 +536,14 @@ export function useProctoring({
       const heightDelta = window.outerHeight - window.innerHeight;
 
       if (widthDelta > threshold || heightDelta > threshold) {
+        const cap = captureImmediateSnapshot('DEVTOOLS_OPEN');
         reportViolation('DEVTOOLS_OPEN', {
           trigger: 'window_dimension_delta',
           widthDelta,
           heightDelta,
+        }, cap.snapshot, {
+          hadCamera: cap.hadCamera,
+          snapshotStatus: cap.snapshotStatus,
         });
       }
     }, 2000);
@@ -483,7 +576,7 @@ export function useProctoring({
       window.removeEventListener('keyup', handleKeyUp, true);
       clearInterval(devToolsInterval);
     };
-  }, [enabled, sessionId, sessionStatus, reportViolation]);
+  }, [enabled, sessionId, sessionStatus, reportViolation, captureImmediateSnapshot]);
 
   return {
     isFullscreen,

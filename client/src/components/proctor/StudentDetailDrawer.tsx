@@ -801,6 +801,7 @@ export function StudentDetailDrawer({ sessionId, onClose }: StudentDetailDrawerP
                             {/* Webcam Snapshot Thumbnail with EvidenceImage */}
                             <EvidenceImage
                               src={rawUrl}
+                              snapshotStatus={(log as { snapshot_status?: string | null }).snapshot_status}
                               violationCode={log.violation_code}
                               timestamp={log.occurred_at}
                               containerClassName="h-16 w-24 shrink-0"

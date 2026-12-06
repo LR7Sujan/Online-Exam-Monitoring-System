@@ -1,12 +1,28 @@
-import { api } from '../lib/api';
 import { useAuthStore } from '../store/authStore';
 import type { ViolationCode } from '../types/domain';
 import type { ViolationReportResponse } from '../hooks/useProctoring';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 const IDB_NAME = 'proctoriq_violation_queue';
+const IDB_VERSION = 2;
 const IDB_STORE = 'pending_violations';
+const IDB_SNAPSHOT_STORE = 'pending_snapshots';
 const DEBOUNCE_MS = 3000;
+
+export type SnapshotStatus =
+  | 'CAPTURED'
+  | 'CAMERA_UNAVAILABLE'
+  | 'CAPTURE_FAILED'
+  | 'UPLOAD_FAILED'
+  | 'NOT_APPLICABLE';
+
+export interface QueuedSnapshotItem {
+  idempotencyKey: string;
+  logId: number;
+  snapshot?: string | null;
+  snapshotStatus?: SnapshotStatus;
+  createdAt: string;
+}
 
 export interface QueuedViolationItem {
   idempotencyKey: string;
@@ -29,11 +45,14 @@ function openQueueDb(): Promise<IDBDatabase> {
       reject(new Error('IndexedDB unavailable'));
       return;
     }
-    const req = indexedDB.open(IDB_NAME, 1);
+    const req = indexedDB.open(IDB_NAME, IDB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(IDB_STORE)) {
         db.createObjectStore(IDB_STORE, { keyPath: 'idempotencyKey' });
+      }
+      if (!db.objectStoreNames.contains(IDB_SNAPSHOT_STORE)) {
+        db.createObjectStore(IDB_SNAPSHOT_STORE, { keyPath: 'idempotencyKey' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -78,6 +97,52 @@ async function removeQueuedViolation(idempotencyKey: string): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       tx.objectStore(IDB_STORE).delete(idempotencyKey);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+async function enqueueSnapshot(item: QueuedSnapshotItem): Promise<void> {
+  try {
+    const db = await openQueueDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_SNAPSHOT_STORE, 'readwrite');
+      tx.objectStore(IDB_SNAPSHOT_STORE).put(item);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (err) {
+    console.warn('[ViolationReporter] IndexedDB snapshot enqueue failed:', err);
+  }
+}
+
+async function getQueuedSnapshots(): Promise<QueuedSnapshotItem[]> {
+  try {
+    const db = await openQueueDb();
+    const items = await new Promise<QueuedSnapshotItem[]>((resolve, reject) => {
+      const tx = db.transaction(IDB_SNAPSHOT_STORE, 'readonly');
+      const req = tx.objectStore(IDB_SNAPSHOT_STORE).getAll();
+      req.onsuccess = () => resolve((req.result as QueuedSnapshotItem[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+async function removeQueuedSnapshot(idempotencyKey: string): Promise<void> {
+  try {
+    const db = await openQueueDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_SNAPSHOT_STORE, 'readwrite');
+      tx.objectStore(IDB_SNAPSHOT_STORE).delete(idempotencyKey);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -136,7 +201,7 @@ export class ViolationReporter {
     sessionId: number,
     code: ViolationCode,
     evidenceMeta: Record<string, unknown>,
-    options: { beaconOnUnload?: boolean } = {}
+    options: { beaconOnUnload?: boolean; snapshotStatus?: SnapshotStatus | null } = {}
   ): Promise<{ ok: boolean; data?: ViolationReportResponse; queued?: boolean }> {
     const token = useAuthStore.getState().token;
     const idempotencyKey = generateIdempotencyKey();
@@ -149,6 +214,7 @@ export class ViolationReporter {
       code,
       idempotencyKey,
       clientTimestamp,
+      ...(options.snapshotStatus ? { snapshotStatus: options.snapshotStatus } : {}),
       evidenceMeta: {
         ...evidenceMeta,
         timestamp: clientTimestamp,
@@ -267,26 +333,127 @@ export class ViolationReporter {
     }
   }
 
+  private async patchSnapshotWithRetry(
+    logId: number,
+    payload: { snapshot?: string | null; snapshotStatus?: SnapshotStatus },
+    idempotencyKey: string
+  ): Promise<{ ok: boolean; snapshotUrl?: string | null; retryable?: boolean }> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { ok: false, retryable: true };
+    }
+    try {
+      const token = useAuthStore.getState().token;
+      const resp = await fetch(`${API_BASE}/logs/${logId}/snapshot`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(payload),
+      });
+      const env = (await resp.json().catch(() => null)) as {
+        success?: boolean;
+        data?: { snapshotUrl?: string | null };
+      } | null;
+      if (resp.ok && env?.success) {
+        return { ok: true, snapshotUrl: env.data?.snapshotUrl ?? null };
+      }
+      if (resp.status >= 500 || resp.status === 0) {
+        return { ok: false, retryable: true };
+      }
+      return { ok: false, retryable: false };
+    } catch {
+      return { ok: false, retryable: true };
+    }
+  }
+
   public uploadSnapshotInBackground(
     logId: number,
-    snapshot: Promise<string | null> | string | null,
-    onUploaded?: (snapshotUrl: string) => void
+    snapshot: Promise<string | null> | string | null | undefined,
+    onUploaded?: (snapshotUrl: string | null, snapshotStatus?: SnapshotStatus) => void,
+    hadCamera = true
   ): void {
     void (async () => {
+      const idempotencyKey = generateIdempotencyKey();
       try {
-        const snap = typeof snapshot === 'string' ? snapshot : await snapshot;
-        if (!snap) return;
-        const patchRes = await api.patch<{ success: boolean; snapshotUrl: string }>(
-          `/logs/${logId}/snapshot`,
-          { snapshot: snap }
+        const snap =
+          snapshot === null || snapshot === undefined
+            ? null
+            : typeof snapshot === 'string'
+              ? snapshot
+              : await snapshot;
+
+        if (!snap) {
+          if (!hadCamera) {
+            return;
+          }
+          const statusRes = await this.patchSnapshotWithRetry(
+            logId,
+            { snapshotStatus: 'CAPTURE_FAILED' },
+            idempotencyKey
+          );
+          if (statusRes.ok) {
+            onUploaded?.(null, 'CAPTURE_FAILED');
+          } else if (statusRes.retryable) {
+            await enqueueSnapshot({
+              idempotencyKey,
+              logId,
+              snapshotStatus: 'CAPTURE_FAILED',
+              createdAt: new Date().toISOString(),
+            });
+          }
+          return;
+        }
+
+        const res = await this.patchSnapshotWithRetry(
+          logId,
+          { snapshot: snap, snapshotStatus: 'CAPTURED' },
+          idempotencyKey
         );
-        if (patchRes?.snapshotUrl && onUploaded) {
-          onUploaded(patchRes.snapshotUrl);
+        if (res.ok) {
+          onUploaded?.(res.snapshotUrl ?? null, 'CAPTURED');
+          return;
+        }
+        if (res.retryable) {
+          await enqueueSnapshot({
+            idempotencyKey,
+            logId,
+            snapshot: snap,
+            snapshotStatus: 'CAPTURED',
+            createdAt: new Date().toISOString(),
+          });
+          onUploaded?.(null, 'UPLOAD_FAILED');
         }
       } catch (err) {
         console.warn('[ViolationReporter] Background snapshot upload failed:', err);
       }
     })();
+  }
+
+  public async flushOfflineSnapshotQueue(
+    onUploaded?: (logId: number, snapshotUrl: string | null, snapshotStatus?: SnapshotStatus) => void
+  ): Promise<void> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const items = await getQueuedSnapshots();
+    for (const item of items) {
+      const res = await this.patchSnapshotWithRetry(
+        item.logId,
+        {
+          ...(item.snapshot ? { snapshot: item.snapshot } : {}),
+          ...(item.snapshotStatus ? { snapshotStatus: item.snapshotStatus } : {}),
+        },
+        item.idempotencyKey
+      );
+      if (res.ok) {
+        await removeQueuedSnapshot(item.idempotencyKey);
+        onUploaded?.(item.logId, res.snapshotUrl ?? null, item.snapshotStatus ?? 'CAPTURED');
+      } else if (!res.retryable) {
+        await removeQueuedSnapshot(item.idempotencyKey);
+      } else {
+        break;
+      }
+    }
   }
 }
 

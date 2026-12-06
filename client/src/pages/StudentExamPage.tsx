@@ -280,6 +280,9 @@ export function StudentExamPage() {
     !sessionQuery.isLoading &&
     (sessionQuery.data?.questions?.length ?? 0) > 0;
 
+  const proctoringVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [proctoringCameraActive, setProctoringCameraActive] = useState(false);
+
   const {
     isFullscreen,
     fullscreenPenaltyIssued,
@@ -294,6 +297,8 @@ export function StudentExamPage() {
     sessionStatus,
     enabled: sessionStatus === 'IN_PROGRESS',
     isExamReady,
+    videoRef: proctoringVideoRef,
+    cameraActive: proctoringCameraActive,
     onViolationRecorded: (data: ViolationReportResponse) => {
       setTrustScore(data.trustScore);
       setSessionStatus(data.status);
@@ -383,6 +388,11 @@ export function StudentExamPage() {
       reportViolation(code, meta, snapshot);
     },
   });
+
+  useEffect(() => {
+    proctoringVideoRef.current = videoRef.current;
+    setProctoringCameraActive(cameraActive);
+  }, [videoRef, cameraActive]);
 
   // 7. Client-Side Phone Detection Hook (staggered 250ms, instant single-frame penalty)
   const { phoneStatusText, phoneHealth } = usePhoneDetection({

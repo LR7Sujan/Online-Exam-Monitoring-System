@@ -17,7 +17,6 @@ import {
   ExternalLink,
   Check,
   X,
-  Maximize2,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { PageSkeleton } from '../components/ui/Skeleton';
@@ -455,26 +454,16 @@ export function ExamScorecardPage() {
                   )}
 
                   {/* Optical Evidence Snapshot */}
-                  {item.snapshotUrl ? (
-                    <div
-                      className="cursor-pointer group relative"
-                      onClick={() => setSelectedSnapshot(item.snapshotUrl ?? null)}
-                      title="Click to expand optical evidence"
-                    >
-                      <EvidenceImage
-                        src={item.snapshotUrl}
-                        alt="Violation snapshot"
-                        className="h-32 w-full rounded-xl border border-border object-cover"
-                      />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity rounded-xl">
-                        <Maximize2 className="w-5 h-5 text-white" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="h-20 rounded-xl border border-border bg-surface-elevated flex items-center justify-center text-[11px] text-muted-foreground italic">
-                      No snapshot capture
-                    </div>
-                  )}
+                  <EvidenceImage
+                    src={item.snapshotUrl}
+                    snapshotStatus={(item as { snapshotStatus?: string | null }).snapshotStatus}
+                    violationCode={item.code}
+                    timestamp={item.occurredAt}
+                    alt="Violation snapshot"
+                    containerClassName="h-32 w-full rounded-xl"
+                    aspectRatio="auto"
+                    enableLightbox={true}
+                  />
 
                   {/* Reviewed State & Metadata (no buttons once reviewed) */}
                   {item.type === 'VIOLATION' && item.status !== 'PENDING' && (

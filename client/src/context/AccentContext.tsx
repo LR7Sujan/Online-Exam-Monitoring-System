@@ -2,53 +2,81 @@ import React, { createContext, useContext, useEffect, useState, useRef, useCallb
 
 export type AccentColor = 'indigo' | 'cyan' | 'emerald' | 'amber' | 'rose';
 
-export interface AccentOption {
+export interface AccentDefinition {
   id: AccentColor;
   name: string;
+  gradientStart: string;
+  gradientMid: string;
+  gradientEnd: string;
+  solidHex: string;
   swatchClass: string;
   checkClass: string;
   gradientLabel: string;
 }
 
-export const ACCENT_COLORS: readonly AccentColor[] = ['indigo', 'cyan', 'emerald', 'amber', 'rose'] as const;
+export type AccentOption = AccentDefinition;
 
-export const ACCENT_OPTIONS: readonly AccentOption[] = [
-  {
+export const ACCENTS: Record<AccentColor, AccentDefinition> = {
+  indigo: {
     id: 'indigo',
     name: 'Indigo',
+    gradientStart: '#4F46E5',
+    gradientMid: '#2563EB',
+    gradientEnd: '#06B6D4',
+    solidHex: '#2563EB',
     swatchClass: 'accent-swatch-indigo',
     checkClass: 'text-white',
-    gradientLabel: 'Indigo to Violet to Fuchsia',
+    gradientLabel: 'Indigo to Blue to Cyan',
   },
-  {
+  cyan: {
     id: 'cyan',
     name: 'Cyan',
+    gradientStart: '#06B6D4',
+    gradientMid: '#0EA5E9',
+    gradientEnd: '#2563EB',
+    solidHex: '#06B6D4',
     swatchClass: 'accent-swatch-cyan',
     checkClass: 'text-white',
     gradientLabel: 'Cyan to Sky to Blue',
   },
-  {
+  emerald: {
     id: 'emerald',
     name: 'Emerald',
+    gradientStart: '#10B981',
+    gradientMid: '#14B8A6',
+    gradientEnd: '#059669',
+    solidHex: '#10B981',
     swatchClass: 'accent-swatch-emerald',
     checkClass: 'text-white',
     gradientLabel: 'Emerald to Teal to Green',
   },
-  {
+  amber: {
     id: 'amber',
     name: 'Amber',
+    gradientStart: '#F59E0B',
+    gradientMid: '#FBBF24',
+    gradientEnd: '#D97706',
+    solidHex: '#F59E0B',
     swatchClass: 'accent-swatch-amber',
     checkClass: 'text-zinc-950',
-    gradientLabel: 'Amber to Orange to Yellow',
+    gradientLabel: 'Amber to Gold to Orange',
   },
-  {
+  rose: {
     id: 'rose',
     name: 'Rose',
+    gradientStart: '#F43F5E',
+    gradientMid: '#FB7185',
+    gradientEnd: '#E11D48',
+    solidHex: '#F43F5E',
     swatchClass: 'accent-swatch-rose',
     checkClass: 'text-white',
-    gradientLabel: 'Rose to Pink to Orange',
+    gradientLabel: 'Rose to Pink to Crimson',
   },
-] as const;
+} as const;
+
+export const ACCENT_COLORS: readonly AccentColor[] = ['indigo', 'cyan', 'emerald', 'amber', 'rose'] as const;
+
+export const ACCENT_OPTIONS: readonly AccentOption[] = ACCENT_COLORS.map((id) => ACCENTS[id]);
 
 export interface AccentContextValue {
   accent: AccentColor;

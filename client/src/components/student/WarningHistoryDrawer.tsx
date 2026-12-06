@@ -166,10 +166,11 @@ export function WarningHistoryDrawer({
                         </div>
 
                         {/* Evidence Snapshot (if present) */}
-                        {(w.snapshot_url || w.snapshotUrl) && (
+                        {(w.snapshot_url || w.snapshotUrl || (w as { snapshot_status?: string | null }).snapshot_status) && (
                           <div className="pt-1">
                             <EvidenceImage
                               src={w.snapshot_url || w.snapshotUrl}
+                              snapshotStatus={(w as { snapshot_status?: string | null }).snapshot_status}
                               violationCode={code}
                               alt={`Warning #${idx + 1} evidence snapshot`}
                               maxHeight={160}

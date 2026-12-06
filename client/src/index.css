@@ -511,6 +511,15 @@ html:not(.dark) table tbody tr:hover {
   background-color: var(--surface-tint);
 }
 
-html:not(.dark) [class*="bg-brand/10"] .text-muted-foreground {
+html:not(.dark) [class*="bg-brand/10"] .text-muted-foreground,
+html:not(.dark) [class*="bg-emerald-500/10"] .text-muted-foreground,
+html:not(.dark) [class*="bg-amber-500/10"] .text-muted-foreground,
+html:not(.dark) [class*="bg-rose-500/10"] .text-muted-foreground,
+html:not(.dark) [class*="bg-sky-500/10"] .text-muted-foreground {
   color: var(--foreground);
+}
+
+html:not(.dark) span.animate-pulse {
+  animation: none;
+  opacity: 1;
 }

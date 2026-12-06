@@ -102,12 +102,15 @@ export function AccentPicker({
               setAccent(opt.id);
             }}
             onKeyDown={(e) => handleKeyDown(e, index)}
-            className={`w-7 h-7 rounded-full shrink-0 flex items-center justify-center transition-all duration-200 cursor-pointer ${
+            style={{
+              background: `linear-gradient(135deg, ${opt.gradientStart}, ${opt.gradientMid}, ${opt.gradientEnd})`,
+            }}
+            className={`w-7 h-7 rounded-full shrink-0 flex items-center justify-center border border-border-strong transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] ${
               opt.swatchClass
             } ${
               isSelected
-                ? 'ring-2 ring-offset-2 ring-foreground dark:ring-white ring-offset-surface scale-105 shadow-md shadow-accent/25'
-                : 'opacity-80 hover:opacity-100 hover:scale-105 ring-1 ring-border/50'
+                ? 'ring-2 ring-offset-2 ring-foreground dark:ring-white ring-offset-[var(--surface)] scale-105 shadow-md'
+                : 'hover:scale-110'
             }`}
           >
             {isSelected && (

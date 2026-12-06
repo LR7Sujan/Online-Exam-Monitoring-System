@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useSpring, useTransform } from 'framer-motion';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 
@@ -18,39 +18,34 @@ export interface StatCardProps {
 
 const accentConfig: Record<
   'cyan' | 'violet' | 'magenta' | 'emerald' | 'amber',
-  { stroke: string; fill: string; text: string; bg: string; border: string }
+  { stroke: string; text: string; bg: string; border: string }
 > = {
   cyan: {
-    stroke: '#0EA5E9',
-    fill: 'rgba(14, 165, 233, 0.15)',
+    stroke: 'var(--primary, #2563EB)',
     text: 'text-sky-800 dark:text-sky-400',
     bg: 'bg-sky-50 dark:bg-sky-950/40',
     border: 'border-sky-200 dark:border-sky-800/80',
   },
   violet: {
     stroke: 'var(--accent)',
-    fill: 'var(--accent-soft)',
     text: 'text-accent',
     bg: 'bg-accent-soft',
     border: 'border-accent/30',
   },
   magenta: {
-    stroke: '#F43F5E',
-    fill: 'rgba(244, 63, 94, 0.15)',
+    stroke: 'var(--critical, #F43F5E)',
     text: 'text-rose-800 dark:text-rose-400',
     bg: 'bg-rose-50 dark:bg-rose-950/40',
     border: 'border-rose-200 dark:border-rose-800/80',
   },
   emerald: {
-    stroke: '#10B981',
-    fill: 'rgba(16, 185, 129, 0.15)',
+    stroke: 'var(--success, #16A34A)',
     text: 'text-emerald-800 dark:text-emerald-400',
     bg: 'bg-emerald-50 dark:bg-emerald-950/40',
     border: 'border-emerald-200 dark:border-emerald-800/80',
   },
   amber: {
-    stroke: '#F59E0B',
-    fill: 'rgba(245, 158, 11, 0.15)',
+    stroke: 'var(--warning, #F59E0B)',
     text: 'text-amber-800 dark:text-amber-400',
     bg: 'bg-amber-50 dark:bg-amber-950/40',
     border: 'border-amber-200 dark:border-amber-800/80',
@@ -60,14 +55,14 @@ const accentConfig: Record<
 function Sparkline({
   data,
   stroke,
-  fill,
 }: {
   data: number[];
   stroke: string;
-  fill: string;
 }) {
+  const reactId = useId();
   if (!data || data.length < 2) return null;
 
+  const gradId = `sparkline-grad-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const min = Math.min(...data);
   const max = Math.max(...data);
   const range = max - min || 1;
@@ -92,17 +87,17 @@ function Sparkline({
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={`grad-${stroke.replace('#', '')}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={fill} stopOpacity="0.8" />
-          <stop offset="100%" stopColor={fill} stopOpacity="0.0" />
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity={0.22} />
+          <stop offset="100%" stopColor={stroke} stopOpacity={0} />
         </linearGradient>
       </defs>
-      <path d={areaD} fill={`url(#grad-${stroke.replace('#', '')})`} />
+      <path d={areaD} fill={`url(#${gradId})`} fillOpacity={1} />
       <path
         d={pathD}
         fill="none"
         stroke={stroke}
-        strokeWidth="2"
+        strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -216,7 +211,6 @@ export function StatCard({
           <Sparkline
             data={sparklineData}
             stroke={cfg.stroke}
-            fill={cfg.fill}
           />
         )}
       </div>

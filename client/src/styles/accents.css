@@ -179,3 +179,20 @@ html.dark[data-accent="rose"] {
   --ring: #FB7185;
   --accent-glow: rgba(251, 113, 133, 0.25);
 }
+
+/* 4. FIXED LITERAL SWATCH CLASSES (never depend on active [data-accent]) */
+.accent-swatch-indigo {
+  background: linear-gradient(135deg, #4F46E5, #2563EB, #06B6D4);
+}
+.accent-swatch-cyan {
+  background: linear-gradient(135deg, #06B6D4, #0EA5E9, #2563EB);
+}
+.accent-swatch-emerald {
+  background: linear-gradient(135deg, #10B981, #14B8A6, #059669);
+}
+.accent-swatch-amber {
+  background: linear-gradient(135deg, #F59E0B, #FBBF24, #D97706);
+}
+.accent-swatch-rose {
+  background: linear-gradient(135deg, #F43F5E, #FB7185, #E11D48);
+}

@@ -148,6 +148,8 @@ const reportViolationSchema = z
     snapshot: z.string().optional().nullable(),
     snapshot_url: z.string().optional().nullable(),
     snapshotUrl: z.string().optional().nullable(),
+    snapshotStatus: z.enum(['CAPTURED', 'CAMERA_UNAVAILABLE', 'CAPTURE_FAILED', 'UPLOAD_FAILED', 'NOT_APPLICABLE']).optional().nullable(),
+    snapshot_status: z.enum(['CAPTURED', 'CAMERA_UNAVAILABLE', 'CAPTURE_FAILED', 'UPLOAD_FAILED', 'NOT_APPLICABLE']).optional().nullable(),
     evidenceMeta: z.record(z.unknown()).optional(),
   })
   .refine((v) => Boolean(v.code || v.violationCode), {
@@ -302,7 +304,7 @@ sessionsRouter.get(
 
       const recentLogs = await queryRows<RowDataPacket[]>(
         `SELECT pl.id, pl.penalty_applied, pl.occurred_at, pl.proctor_review_status,
-                pl.snapshot_url, pl.evidence_meta,
+                pl.snapshot_url, pl.snapshot_status, pl.evidence_meta,
                 vt.code AS violation_code, vt.label AS violation_label, vt.severity
            FROM Proctoring_Logs pl
            JOIN Violation_Types vt ON vt.id = pl.violation_type_id
@@ -315,7 +317,7 @@ sessionsRouter.get(
       let pendingWarning = null;
       if (session.pending_warning_log_id) {
         const pwRows = await queryRows<SessionWarningRow[]>(
-          `SELECT sw.*, pl.snapshot_url, pl.evidence_meta, vt.label AS violation_label
+          `SELECT sw.*, pl.snapshot_url, pl.snapshot_status, pl.evidence_meta, vt.label AS violation_label
              FROM Session_Warnings sw
              LEFT JOIN Proctoring_Logs pl ON pl.id = sw.log_id
              LEFT JOIN Violation_Types vt ON vt.code = sw.violation_code
@@ -429,7 +431,7 @@ sessionsRouter.get(
       let pendingWarning = null;
       if (session.pending_warning_log_id) {
         const pwRows = await queryRows<SessionWarningRow[]>(
-          `SELECT sw.*, pl.snapshot_url, pl.evidence_meta, vt.label AS violation_label
+          `SELECT sw.*, pl.snapshot_url, pl.snapshot_status, pl.evidence_meta, vt.label AS violation_label
              FROM Session_Warnings sw
              LEFT JOIN Proctoring_Logs pl ON pl.id = sw.log_id
              LEFT JOIN Violation_Types vt ON vt.code = sw.violation_code
@@ -862,11 +864,16 @@ sessionsRouter.post(
         ...(savedSnapshotUrl ? { snapshot_url: savedSnapshotUrl, snapshotUrl: savedSnapshotUrl } : {}),
       });
 
+      const initialSnapshotStatus =
+        savedSnapshotUrl
+          ? 'CAPTURED'
+          : (body.snapshotStatus ?? body.snapshot_status ?? null);
+
       // Insert proctoring log (triggers ACID deduction on Exam_Sessions)
       const [insertResult] = await connection.execute<ResultSetHeader>(
-        `INSERT INTO Proctoring_Logs (session_id, violation_type_id, evidence_meta, snapshot_url)
-         VALUES (?, ?, ?, ?)`,
-        [sessionId, vType.id, evidencePayload, savedSnapshotUrl]
+        `INSERT INTO Proctoring_Logs (session_id, violation_type_id, evidence_meta, snapshot_url, snapshot_status)
+         VALUES (?, ?, ?, ?, ?)`,
+        [sessionId, vType.id, evidencePayload, savedSnapshotUrl, initialSnapshotStatus]
       );
       const logId = insertResult.insertId;
 
@@ -1152,7 +1159,7 @@ sessionsRouter.get(
       const rows = await queryRows<SessionWarningRow[]>(
         `SELECT sw.warning_id, sw.session_id, sw.log_id, sw.violation_code, sw.message,
                 sw.penalty_points, sw.trust_score_after, sw.issued_at, sw.acknowledged_at,
-                pl.snapshot_url
+                pl.snapshot_url, pl.snapshot_status
            FROM Session_Warnings sw
            LEFT JOIN Proctoring_Logs pl ON pl.id = sw.log_id
           WHERE sw.session_id = ?
@@ -1564,7 +1571,7 @@ sessionsRouter.get(
 
       const violations = await queryRows<RowDataPacket[]>(
         `SELECT log_id, violation_code, violation_label, severity, penalty_applied,
-                occurred_at, proctor_review_status, review_notes, snapshot_url
+                occurred_at, proctor_review_status, review_notes, snapshot_url, snapshot_status
            FROM vw_ViolationAuditReport
           WHERE session_id = ?
           ORDER BY occurred_at DESC`,

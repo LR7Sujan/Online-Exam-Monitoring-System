@@ -182,7 +182,7 @@ export function emitSimulatorReset(payload?: Record<string, unknown>): void {
 export function emitSnapshotReady(
   studentId: number,
   sessionId: number,
-  payload: { logId: number; sessionId: number; snapshotUrl: string | null; snapshot_url?: string | null }
+  payload: { logId: number; sessionId: number; snapshotUrl: string | null; snapshot_url?: string | null; snapshotStatus?: string | null }
 ): void {
   const adapter = getRealtimeAdapter();
   void adapter.publish(CHANNELS.PROCTORS, 'log:snapshot_ready', payload);

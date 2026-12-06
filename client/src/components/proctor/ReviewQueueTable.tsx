@@ -451,15 +451,14 @@ export function ReviewQueueTable({ onInspectStudent }: ReviewQueueTableProps) {
                       {/* Violation Code & Label with Snapshot Preview */}
                       <td className="p-3.5">
                         <div className="flex items-center gap-2.5">
-                          {log.snapshot_url && (
-                            <EvidenceImage
-                              src={log.snapshot_url}
-                              violationCode={log.violation_code}
-                              timestamp={log.occurred_at}
-                              containerClassName="h-9 w-14 shrink-0 rounded-lg"
-                              aspectRatio="auto"
-                            />
-                          )}
+                          <EvidenceImage
+                            src={log.snapshot_url}
+                            snapshotStatus={(log as { snapshot_status?: string | null }).snapshot_status}
+                            violationCode={log.violation_code}
+                            timestamp={log.occurred_at}
+                            containerClassName="h-9 w-14 shrink-0 rounded-lg"
+                            aspectRatio="auto"
+                          />
                           <div className="min-w-0">
                             <span className="font-medium text-foreground block truncate">
                               {log.violation_code}

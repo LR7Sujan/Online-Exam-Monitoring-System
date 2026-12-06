@@ -44,6 +44,7 @@ export interface ReviewTimelineEvent {
   severity?: string;
   status?: string;
   snapshotUrl?: string | null;
+  snapshotStatus?: string | null;
   reviewedBy?: number | null;
   reviewerName?: string | null;
   reviewedAt?: string | null;
@@ -524,6 +525,7 @@ export async function getRecordingReviewDetails(recordingId: number): Promise<Re
       severity: v.severity,
       status: v.proctor_review_status,
       snapshotUrl: signedSnap,
+      snapshotStatus: (v.snapshot_status as string | null) ?? null,
     };
   });
 

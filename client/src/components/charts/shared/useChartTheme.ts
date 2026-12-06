@@ -90,10 +90,12 @@ export function useChartTheme(): ChartTheme {
 
   return useMemo<ChartTheme>(() => {
     // Theme-aware tokens: Midnight Aurora (dark) & Crystal Aurora (light)
-    const axisText = isDark ? 'rgb(148, 163, 184)' : 'rgb(71, 85, 105)';
-    const gridlines = isDark ? 'rgb(30, 41, 59)' : 'rgb(220, 227, 235)';
-    const axisLines = isDark ? 'rgb(30, 41, 59)' : 'rgb(220, 227, 235)';
-    const cursorColor = isDark ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'color-mix(in srgb, var(--accent) 8%, transparent)';
+    const axisText = isDark ? 'rgb(148, 163, 184)' : 'rgb(91, 107, 130)';
+    const gridlines = isDark ? 'rgb(30, 41, 59)' : 'rgb(217, 226, 236)';
+    const axisLines = isDark ? 'rgb(30, 41, 59)' : 'rgb(217, 226, 236)';
+    const cursorColor = isDark
+      ? 'color-mix(in srgb, var(--accent) 12%, transparent)'
+      : 'rgba(37, 99, 235, 0.06)';
 
     const seriesColors: ChartSeriesColors = {
       indigo: 'var(--accent-from)',
@@ -103,10 +105,10 @@ export function useChartTheme(): ChartTheme {
       accentFrom: 'var(--accent-from)',
       accentVia: 'var(--accent-via)',
       accentTo: 'var(--accent-to)',
-      emerald: isDark ? '#10B981' : '#047857',
-      amber: isDark ? '#F59E0B' : '#B45309',
-      rose: isDark ? '#F43F5E' : '#BE123C',
-      sky: isDark ? '#0EA5E9' : '#0369A1',
+      emerald: isDark ? '#10B981' : '#16A34A',
+      amber: isDark ? '#F59E0B' : '#D97706',
+      rose: isDark ? '#F43F5E' : '#DC2626',
+      sky: isDark ? '#0EA5E9' : '#06B6D4',
     };
 
     const barCursor = {

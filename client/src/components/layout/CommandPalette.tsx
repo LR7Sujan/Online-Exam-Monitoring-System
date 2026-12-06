@@ -238,7 +238,12 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                       onSelect={() => runCommand(() => setAccent(opt.id))}
                       className="flex items-center gap-3 px-3 py-2 rounded-xl text-foreground hover:bg-muted cursor-pointer transition-colors"
                     >
-                      <span className={`w-3.5 h-3.5 rounded-full ${opt.swatchClass} shrink-0 ring-1 ring-border`} />
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full ${opt.swatchClass} shrink-0 border border-border-strong`}
+                        style={{
+                          background: `linear-gradient(135deg, ${opt.gradientStart}, ${opt.gradientMid}, ${opt.gradientEnd})`,
+                        }}
+                      />
                       <span className="flex-1">Accent: {opt.name}</span>
                       {accent === opt.id && (
                         <span className="text-xs font-mono text-accent font-semibold">Active ✓</span>

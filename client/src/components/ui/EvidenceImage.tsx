@@ -3,8 +3,11 @@ import { createPortal } from 'react-dom';
 import { Camera, CameraOff, Maximize2, RotateCcw, X, ShieldAlert } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 
+import type { SnapshotStatus } from '../../proctoring/violationReporter';
+
 export interface EvidenceImageProps {
   src?: string | null;
+  snapshotStatus?: SnapshotStatus | string | null;
   alt?: string;
   violationCode?: string;
   timestamp?: string | Date;
@@ -19,6 +22,7 @@ export interface EvidenceImageProps {
 
 export function EvidenceImage({
   src,
+  snapshotStatus,
   alt,
   violationCode,
   timestamp,
@@ -51,12 +55,14 @@ export function EvidenceImage({
   }, []);
 
   const fetchImage = useCallback(async () => {
-    if (src === undefined || src === null) {
-      setLoading(true);
+    if (src === undefined || src === null || (typeof src === 'string' && !src.trim())) {
+      cleanupObjectUrl();
+      setObjectUrl(null);
+      setLoading(false);
       setError(false);
       return;
     }
-    if (typeof src !== 'string' || !src.trim()) {
+    if (typeof src !== 'string') {
       setLoading(false);
       setError(true);
       onError?.();
@@ -198,7 +204,7 @@ export function EvidenceImage({
         data-testid="evidence-image-container"
         className={`evidence-image-wrapper relative overflow-hidden rounded-[12px] border border-border bg-surface-2 text-foreground flex items-center justify-center min-w-0 max-w-full ${enableLightbox ? 'group cursor-zoom-in' : ''
           } ${containerClassName}`}
-        onClick={enableLightbox ? () => setIsLightboxOpen(true) : undefined}
+        onClick={enableLightbox && objectUrl ? () => setIsLightboxOpen(true) : undefined}
         style={{
           aspectRatio: hasFixedH ? undefined : resolvedAspectRatio,
           maxHeight: maxHeight ? (typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight) : undefined,
@@ -220,7 +226,40 @@ export function EvidenceImage({
           </div>
         )}
 
-        {/* Error Placeholder */}
+        {/* Missing-snapshot status explanation (when no src) */}
+        {!loading && !error && !objectUrl && (
+          <div
+            data-testid="evidence-image-status"
+            className="flex flex-col items-center justify-center gap-1.5 p-3 text-center text-muted-foreground select-none w-full h-full"
+          >
+            <CameraOff className="w-4 h-4 opacity-70" />
+            <p className="text-[11px] font-medium text-muted-foreground leading-snug">
+              {snapshotStatus === 'CAMERA_UNAVAILABLE'
+                ? 'Camera was unavailable'
+                : snapshotStatus === 'UPLOAD_FAILED' || snapshotStatus === 'CAPTURE_FAILED'
+                  ? 'Snapshot could not be saved'
+                  : snapshotStatus === 'NOT_APPLICABLE'
+                    ? 'No snapshot for this type of event'
+                    : 'Captured before snapshots were enabled'}
+            </p>
+            {(snapshotStatus === 'UPLOAD_FAILED' || snapshotStatus === 'CAPTURE_FAILED') && src && (
+              <button
+                type="button"
+                data-testid="evidence-image-retry-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRetryCount((c) => c + 1);
+                }}
+                className="mt-0.5 flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono border border-border bg-surface hover:bg-muted text-foreground cursor-pointer"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+                <span>Retry</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Error Placeholder (failed HTTP load) */}
         {!loading && error && (
           <div
             data-testid="evidence-image-error"
@@ -231,7 +270,7 @@ export function EvidenceImage({
               <CameraOff className="w-4 h-4" />
             </div>
             <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-foreground">Snapshot unavailable</p>
+              <p className="text-xs font-semibold text-foreground">Snapshot could not be saved</p>
               <p className="text-[10px] font-mono text-muted-foreground">
                 Optical frame could not be retrieved
               </p>
@@ -268,7 +307,7 @@ export function EvidenceImage({
         )}
 
         {/* Hover Zoom Overlay */}
-        {enableLightbox && !loading && !error && (
+        {enableLightbox && !loading && !error && objectUrl && (
           <div
             title="Click to view enlarged snapshot"
             className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none z-10"

@@ -17,9 +17,23 @@ const logIdParamSchema = z.object({
   logId: z.coerce.number().int().positive(),
 });
 
-const snapshotBodySchema = z.object({
-  snapshot: z.string().trim().min(1, 'Snapshot content is required'),
-});
+const snapshotStatusEnum = z.enum([
+  'CAPTURED',
+  'CAMERA_UNAVAILABLE',
+  'CAPTURE_FAILED',
+  'UPLOAD_FAILED',
+  'NOT_APPLICABLE',
+]);
+
+const snapshotBodySchema = z
+  .object({
+    snapshot: z.string().trim().min(1, 'Snapshot content cannot be empty').optional(),
+    snapshotStatus: snapshotStatusEnum.optional(),
+    snapshot_status: snapshotStatusEnum.optional(),
+  })
+  .refine((v) => Boolean(v.snapshot || v.snapshotStatus || v.snapshot_status), {
+    message: 'Either snapshot or snapshotStatus is required.',
+  });
 
 // PATCH /api/logs/:logId/snapshot (STUDENT owner or PROCTOR/ADMIN)
 logsRouter.patch(
@@ -29,10 +43,11 @@ logsRouter.patch(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const { logId } = req.params as unknown as z.infer<typeof logIdParamSchema>;
-      const { snapshot } = req.body as z.infer<typeof snapshotBodySchema>;
+      const { snapshot, snapshotStatus, snapshot_status } = req.body as z.infer<typeof snapshotBodySchema>;
+      const requestedStatus = snapshotStatus ?? snapshot_status ?? null;
 
       const rows = await queryRows<RowDataPacket[]>(
-        `SELECT pl.id, pl.session_id, pl.snapshot_url, es.student_id, es.status
+        `SELECT pl.id, pl.session_id, pl.snapshot_url, pl.snapshot_status, es.student_id, es.status
            FROM Proctoring_Logs pl
            JOIN Exam_Sessions es ON es.id = pl.session_id
           WHERE pl.id = ?
@@ -49,22 +64,48 @@ logsRouter.patch(
         throw new AppError(403, 'FORBIDDEN', 'You can only upload snapshots for your own session logs.');
       }
 
-      const savedUrl = await saveSnapshotImage(Number(log.session_id), snapshot);
-      if (savedUrl) {
+      // Idempotent guard: if snapshot_url is already attached, return it cleanly
+      if (log.snapshot_url) {
+        const existingSigned = generateSignedSnapshotUrl(String(log.snapshot_url), logId);
+        sendSuccess(res, {
+          logId,
+          sessionId: Number(log.session_id),
+          snapshotUrl: existingSigned ?? String(log.snapshot_url),
+          snapshot_url: existingSigned ?? String(log.snapshot_url),
+          snapshotStatus: (log.snapshot_status as string | null) ?? 'CAPTURED',
+        });
+        return;
+      }
+
+      let savedUrl: string | null = null;
+      let finalStatus = requestedStatus;
+
+      if (snapshot) {
+        savedUrl = await saveSnapshotImage(Number(log.session_id), snapshot);
+        if (!savedUrl) {
+          throw new AppError(500, 'SNAPSHOT_STORAGE_FAILED', 'Failed to persist snapshot image to storage.');
+        }
+        finalStatus = 'CAPTURED';
         await executeSql(
-          'UPDATE Proctoring_Logs SET snapshot_url = ? WHERE id = ?',
-          [savedUrl, logId]
+          'UPDATE Proctoring_Logs SET snapshot_url = ?, snapshot_status = ? WHERE id = ?',
+          [savedUrl, finalStatus, logId]
+        );
+      } else if (finalStatus) {
+        await executeSql(
+          'UPDATE Proctoring_Logs SET snapshot_status = ? WHERE id = ?',
+          [finalStatus, logId]
         );
       }
 
-      const signedUrl = generateSignedSnapshotUrl(savedUrl, logId);
+      const signedUrl = savedUrl ? generateSignedSnapshotUrl(savedUrl, logId) : null;
 
-      // Emit event so student warning screen and proctor live feed update image immediately
+      // Emit event so student warning screen and proctor live feed update immediately
       emitSnapshotReady(Number(log.student_id), Number(log.session_id), {
         logId,
         sessionId: Number(log.session_id),
         snapshotUrl: signedUrl ?? savedUrl,
         snapshot_url: signedUrl ?? savedUrl,
+        snapshotStatus: finalStatus,
       });
 
       sendSuccess(res, {
@@ -72,6 +113,7 @@ logsRouter.patch(
         sessionId: Number(log.session_id),
         snapshotUrl: signedUrl ?? savedUrl,
         snapshot_url: signedUrl ?? savedUrl,
+        snapshotStatus: finalStatus,
       });
     } catch (err) {
       next(err);

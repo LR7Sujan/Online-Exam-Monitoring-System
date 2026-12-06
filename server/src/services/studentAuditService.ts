@@ -559,7 +559,7 @@ export async function getSessionScorecard(sessionId: number) {
   // Violations & Warnings timeline
   const violationRows = await queryRows<RowDataPacket[]>(
     `SELECT log_id, violation_code, violation_label, penalty_applied, occurred_at,
-            severity, proctor_review_status, snapshot_url, evidence_meta,
+            severity, proctor_review_status, snapshot_url, snapshot_status, evidence_meta,
             reviewed_by, reviewer_name, reviewed_at, review_notes
        FROM vw_ViolationAuditReport
       WHERE session_id = ?
@@ -603,6 +603,7 @@ export async function getSessionScorecard(sessionId: number) {
       severity: v.severity,
       status: v.proctor_review_status,
       snapshotUrl: signedSnap,
+      snapshotStatus: (v.snapshot_status as string | null) ?? null,
       reviewedBy: v.reviewed_by ? Number(v.reviewed_by) : null,
       reviewerName: v.reviewer_name ? String(v.reviewer_name) : null,
       reviewedAt: v.reviewed_at ? new Date(v.reviewed_at).toISOString() : null,

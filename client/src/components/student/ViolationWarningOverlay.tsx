@@ -363,7 +363,7 @@ export function ViolationWarningOverlay({
               </div>
 
               {/* Evidence Snapshot (if available, max 220px height) */}
-              {snapshotUrl && (
+              {(snapshotUrl || warning.snapshotStatus) && (
                 <div className="rounded-2xl border border-border bg-surface-elevated/60 p-2 text-left">
                   <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground mb-1 px-1">
                     <Camera className="w-3 h-3 text-brand" />
@@ -372,6 +372,7 @@ export function ViolationWarningOverlay({
                   <div className="flex justify-center w-full">
                     <EvidenceImage
                       src={snapshotUrl}
+                      snapshotStatus={warning.snapshotStatus ?? warning.snapshot_status}
                       violationCode={warning.violationCode}
                       alt="Violation Evidence Snapshot"
                       maxHeight={220}

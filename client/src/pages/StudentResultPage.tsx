@@ -496,9 +496,10 @@ export function StudentResultPage() {
                   className="p-4 rounded-2xl border border-border bg-surface hover:bg-surface-2 transition-colors flex flex-wrap items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    {snap && (
+                    {(snap || (v as { snapshot_status?: string | null }).snapshot_status) && (
                       <EvidenceImage
                         src={snap}
+                        snapshotStatus={(v as { snapshot_status?: string | null }).snapshot_status}
                         violationCode={v.violation_code}
                         timestamp={v.occurred_at}
                         containerClassName="h-14 w-20 shrink-0"
