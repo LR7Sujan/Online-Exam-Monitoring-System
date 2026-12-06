@@ -1,7 +1,7 @@
 import React, { forwardRef, useState } from 'react';
 
 export type GlassGlow = 'none' | 'cyan' | 'violet' | 'magenta' | 'emerald' | 'amber';
-export type GlassVariant = 'card' | 'panel' | 'elevated' | 'overlay';
+export type GlassVariant = 'card' | 'panel' | 'elevated' | 'overlay' | 'tinted';
 
 export interface GlassCardProps extends React.HTMLAttributes<HTMLDivElement> {
   children?: React.ReactNode;
@@ -71,15 +71,17 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
       onMouseLeave?.(e);
     };
 
-    // Solid surface variants with hairline border
+    // Solid surface variants with hairline border (light mode adds subtle cool elevation; dark mode unchanged)
     const baseVariant =
       variant === 'overlay'
-        ? 'rounded-2xl border border-border bg-surface text-foreground shadow-sm'
+        ? 'rounded-2xl border border-border bg-surface text-foreground shadow-md dark:shadow-sm'
         : variant === 'panel'
-        ? 'rounded-2xl border border-border bg-surface-elevated text-foreground'
+        ? 'rounded-2xl border border-border bg-surface-elevated text-foreground shadow-sm dark:shadow-none'
         : variant === 'elevated'
-        ? 'rounded-2xl border border-border bg-surface-elevated text-foreground'
-        : 'rounded-2xl border border-border bg-surface text-foreground';
+        ? 'rounded-2xl border border-border bg-surface-elevated text-foreground shadow-md dark:shadow-none'
+        : variant === 'tinted'
+        ? 'rounded-2xl border border-accent/20 bg-surface-tint text-foreground shadow-sm dark:border-border dark:bg-surface'
+        : 'rounded-2xl border border-border bg-surface text-foreground shadow-sm dark:shadow-none';
 
     const glowClass = hoverEffect ? hoverGlowClasses[glow] : glowClasses[glow];
     const gradClass =

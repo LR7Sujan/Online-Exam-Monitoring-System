@@ -115,7 +115,7 @@ export const NeonButton = forwardRef<HTMLButtonElement, NeonButtonProps>(
                 left: r.x,
                 top: r.y,
               }}
-              className="absolute w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/20 pointer-events-none"
+              className="absolute w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-foreground/20 pointer-events-none"
             />
           ))}
         </AnimatePresence>

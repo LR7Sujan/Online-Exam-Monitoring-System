@@ -57,9 +57,9 @@
     --warning: #D97706;
     --critical: #DC2626;
 
-    --semantic-emerald: #15803D;
-    --semantic-amber: #B45309;
-    --semantic-rose: #DC2626;
+    --semantic-emerald: #065F46;
+    --semantic-amber: #92400E;
+    --semantic-rose: #BE123C;
     --semantic-sky: #0369A1;
 
     --semantic-emerald-bg: rgba(22, 163, 74, 0.09);
@@ -482,4 +482,35 @@
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Light-only Crystal Aurora surface, input & table refinements */
+html:not(.dark) .shadow-bento {
+  box-shadow: var(--shadow-sm);
+}
+
+html:not(.dark) .shadow-bento-xl,
+html:not(.dark) .hover\:shadow-bento-xl:hover {
+  box-shadow: var(--shadow-md);
+}
+
+html:not(.dark) input:disabled,
+html:not(.dark) select:disabled,
+html:not(.dark) textarea:disabled {
+  background-color: var(--surface-2);
+  border-color: var(--border);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+html:not(.dark) table thead th {
+  background-color: var(--surface-2);
+}
+
+html:not(.dark) table tbody tr:hover {
+  background-color: var(--surface-tint);
+}
+
+html:not(.dark) [class*="bg-brand/10"] .text-muted-foreground {
+  color: var(--foreground);
 }

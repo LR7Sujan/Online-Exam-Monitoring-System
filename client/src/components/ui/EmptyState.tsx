@@ -29,11 +29,11 @@ export function EmptyState({
     >
       <div className="relative mb-5 flex items-center justify-center">
         {/* Subtle decorative concentric rings */}
-        <div className="absolute w-24 h-24 rounded-full border border-border animate-pulse-slow" />
-        <div className="absolute w-16 h-16 rounded-full border border-dashed border-border" />
+        <div className="absolute w-24 h-24 rounded-full border border-accent/20 dark:border-border animate-pulse-slow" />
+        <div className="absolute w-16 h-16 rounded-full border border-dashed border-accent/30 dark:border-border" />
 
         {/* Center icon container */}
-        <div className="relative z-10 p-4 rounded-2xl bg-surface-elevated border border-border text-brand shadow-sm">
+        <div className="relative z-10 p-4 rounded-2xl bg-surface-tint dark:bg-surface-elevated border border-accent/25 dark:border-border text-brand shadow-sm">
           {icon ?? <Compass className="w-8 h-8" />}
         </div>
       </div>

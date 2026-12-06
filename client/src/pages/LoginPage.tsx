@@ -522,7 +522,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[44px] mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-accent hover:bg-accent/90 active:scale-[0.99] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full min-h-[44px] mt-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-accent-foreground bg-gradient-to-r from-[var(--primary)] to-[var(--indigo)] dark:bg-none dark:bg-accent hover:brightness-110 active:scale-[0.99] shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? (
                   <span className="inline-flex items-center gap-2">

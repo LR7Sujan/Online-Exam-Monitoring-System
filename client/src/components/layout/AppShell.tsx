@@ -653,7 +653,7 @@ export function AppShell() {
                           }
                         }}
                         className={`relative flex-1 flex items-center gap-3 px-3 h-10 rounded-xl text-xs font-medium transition-all select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${isActive
-                          ? 'bg-brand/10 dark:bg-brand/15 text-foreground font-semibold shadow-sm'
+                          ? 'bg-surface-tint dark:bg-brand/15 border border-accent/15 dark:border-transparent text-foreground font-semibold shadow-sm'
                           : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
                           }`}
                       >
@@ -916,7 +916,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
-            className="hidden lg:flex items-center justify-between flex-1 max-w-md mx-6 h-[38px] px-3.5 rounded-xl border border-border bg-surface-elevated/70 hover:bg-muted text-xs text-muted-foreground transition-all focus:outline-none focus:ring-2 focus:ring-brand shadow-xs"
+            className="hidden lg:flex items-center justify-between flex-1 max-w-md mx-6 h-[38px] px-3.5 rounded-xl border border-border-strong dark:border-border bg-surface-2/70 dark:bg-surface-elevated/70 hover:bg-muted text-xs text-muted-foreground transition-all focus:outline-none focus:ring-2 focus:ring-brand shadow-xs"
           >
             <div className="flex items-center gap-2.5">
               <Search className="w-3.5 h-3.5 text-muted-foreground" />

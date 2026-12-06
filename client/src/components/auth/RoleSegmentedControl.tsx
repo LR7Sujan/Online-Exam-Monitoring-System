@@ -68,7 +68,7 @@ export function RoleSegmentedControl({ value, onChange }: RoleSegmentedControlPr
             className={`group relative min-h-[44px] py-1.5 px-1.5 sm:px-2 text-xs rounded-lg transition-colors select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 ${
               isActive
                 ? 'text-accent-foreground font-semibold shadow-sm'
-                : 'text-muted-foreground hover:text-foreground font-medium'
+                : 'text-muted-foreground hover:text-foreground hover:bg-surface/70 dark:hover:bg-transparent font-medium'
             }`}
           >
             {isActive &&

@@ -189,7 +189,7 @@ export function NotificationPanel({ onClose }: NotificationPanelProps) {
                 <span
                   className={`text-[9px] font-mono px-1.5 py-0.2 rounded-full font-semibold ${
                     isSelected
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-accent-foreground/20 text-accent-foreground'
                       : 'bg-surface-elevated text-muted-foreground border border-border'
                   }`}
                 >

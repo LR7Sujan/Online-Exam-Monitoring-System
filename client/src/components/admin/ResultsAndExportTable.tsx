@@ -166,12 +166,12 @@ export function ResultsAndExportTable() {
         {/* Printable Header for PDF */}
         <div className="hidden print:block p-6 border-b border-black text-black">
           <h1 className="text-2xl font-bold">ProctorIQ — Candidate Integrity & Examination Audit Report</h1>
-          <p className="text-xs text-gray-600">Generated: {new Date().toLocaleString()} • Authoritative MySQL DBMS Ledger</p>
+          <p className="text-xs text-muted-foreground">Generated: {new Date().toLocaleString()} • Authoritative MySQL DBMS Ledger</p>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs font-mono">
-            <thead className="border-b border-border bg-surface-elevated text-[11px] uppercase tracking-wider text-muted-foreground print:text-black print:bg-gray-100">
+            <thead className="border-b border-border bg-surface-2 dark:bg-surface-elevated text-[11px] uppercase tracking-wider text-muted-foreground print:text-foreground print:bg-surface-2">
               <tr>
                 <th className="p-3.5 w-16 text-center">Session</th>
                 <th className="p-3.5">Candidate</th>

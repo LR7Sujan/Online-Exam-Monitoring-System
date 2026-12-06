@@ -81,7 +81,7 @@ export const GlassSelect = forwardRef<HTMLSelectElement, GlassSelectProps>(
       <select
         ref={ref}
         id={id}
-        className={`w-full rounded-xl border border-border bg-surface text-foreground text-sm px-3.5 py-2.5 outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+        className={`w-full rounded-xl border border-border-strong dark:border-border bg-surface-2/40 dark:bg-surface text-foreground text-sm px-3.5 py-2.5 outline-none transition-colors focus:bg-surface focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50 disabled:bg-surface-2 disabled:cursor-not-allowed ${className}`}
         {...props}
       >
         {children}

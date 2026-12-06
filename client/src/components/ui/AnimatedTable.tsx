@@ -53,7 +53,7 @@ export function AnimatedTable<T>({
     >
       <table className="w-full text-sm text-left border-collapse">
         <thead
-          className={`bg-surface-elevated/95 backdrop-blur-sm text-[11px] uppercase tracking-wider text-muted-foreground font-mono border-b border-border select-none ${
+          className={`bg-surface-2 dark:bg-surface-elevated/95 backdrop-blur-sm text-[11px] uppercase tracking-wider text-muted-foreground font-mono border-b border-border select-none ${
             stickyHeader ? 'sticky top-0 z-10' : ''
           }`}
         >
@@ -140,7 +140,7 @@ export function AnimatedTable<T>({
                       ease: 'easeOut',
                     }}
                     onClick={() => onRowClick?.(item)}
-                    className={`transition-colors duration-150 group hover:bg-muted/50 ${
+                    className={`transition-colors duration-150 group hover:bg-surface-tint dark:hover:bg-muted/50 ${
                       onRowClick ? 'cursor-pointer' : ''
                     }`}
                   >
