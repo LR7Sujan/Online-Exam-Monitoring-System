@@ -11,6 +11,7 @@ import React, {
 } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
+import { LightBackdrop, type LightBackdropVariant } from './LightBackdrop';
 
 export type AuroraIntensity = 'cinematic' | 'ambient' | 'subtle' | 'focus';
 
@@ -33,6 +34,27 @@ const AuroraContext = createContext<AuroraContextValue>({
 // eslint-disable-next-line react-refresh/only-export-components
 export function useAuroraIntensity(): AuroraContextValue {
   return useContext(AuroraContext);
+}
+
+function resolveLightVariant(pathname: string, intensity: AuroraIntensity): LightBackdropVariant {
+  if (
+    pathname === '/' ||
+    pathname === '/login' ||
+    pathname === '/register' ||
+    pathname === '/forgot-password' ||
+    pathname === '/verify-otp' ||
+    pathname === '/reset-password' ||
+    pathname === '/access-denied'
+  ) {
+    return 'auth';
+  }
+  if (pathname === '/home') {
+    return 'hero';
+  }
+  if (intensity === 'subtle') {
+    return 'subtle';
+  }
+  return 'app';
 }
 
 const LazyAuroraShaderCanvas = lazy(() => import('./AuroraShaderCanvas'));
@@ -229,8 +251,18 @@ export function AuroraProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const shouldRenderWebGL =
-    shaderReady && !reducedMotion && hasWebGL && !contextLost && !lowPower && intensity !== 'focus';
+    resolvedTheme === 'dark' &&
+    shaderReady &&
+    !reducedMotion &&
+    hasWebGL &&
+    !contextLost &&
+    !lowPower &&
+    intensity !== 'focus';
   const shouldAnimate = shouldRenderWebGL && !tabHidden && !offscreen;
+  const lightVariant = useMemo(
+    () => resolveLightVariant(pathname, intensity),
+    [pathname, intensity]
+  );
 
   const palette = useMemo(
     () => readThemePalette(resolvedTheme),
@@ -302,24 +334,34 @@ export function AuroraProvider({ children }: { children: React.ReactNode }) {
         aria-hidden="true"
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
       >
-        {staticFallback}
-        {shouldRenderWebGL && (
-          <Suspense fallback={null}>
-            <LazyAuroraShaderCanvas
-              color1={palette.color1}
-              color2={palette.color2}
-              color3={palette.color3}
-              bgColor={palette.bgColor}
-              animate={shouldAnimate ? 'on' : 'off'}
-              uSpeed={speedByIntensity[intensity]}
-              uStrength={strengthByIntensity[intensity]}
-              grain="off"
-              onContextLost={handleContextLost}
-              onContextRestored={handleContextRestored}
-            />
-          </Suspense>
+        {resolvedTheme === 'light' ? (
+          <LightBackdrop
+            variant={lightVariant}
+            reducedMotion={reducedMotion}
+            tabHidden={tabHidden}
+          />
+        ) : (
+          <>
+            {staticFallback}
+            {shouldRenderWebGL && (
+              <Suspense fallback={null}>
+                <LazyAuroraShaderCanvas
+                  color1={palette.color1}
+                  color2={palette.color2}
+                  color3={palette.color3}
+                  bgColor={palette.bgColor}
+                  animate={shouldAnimate ? 'on' : 'off'}
+                  uSpeed={speedByIntensity[intensity]}
+                  uStrength={strengthByIntensity[intensity]}
+                  grain="off"
+                  onContextLost={handleContextLost}
+                  onContextRestored={handleContextRestored}
+                />
+              </Suspense>
+            )}
+            <div className={`absolute inset-0 pointer-events-none transition-colors duration-200 ${scrimClass}`} />
+          </>
         )}
-        <div className={`absolute inset-0 pointer-events-none transition-colors duration-200 ${scrimClass}`} />
       </div>
       <div className="relative z-10 min-h-screen">{children}</div>
     </AuroraContext.Provider>
