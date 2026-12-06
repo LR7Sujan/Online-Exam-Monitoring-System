@@ -331,7 +331,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="rounded-3xl border border-border bg-[color-mix(in_srgb,var(--surface)_94%,transparent)] backdrop-blur-2xl p-5 shadow-layered-lg shadow-black/20 dark:shadow-black/40 space-y-3 relative overflow-hidden"
+        className="rounded-3xl border border-[var(--auth-card-border)] bg-[var(--auth-card-bg)] backdrop-blur-2xl p-5 shadow-[var(--auth-card-shadow)] space-y-3 relative overflow-hidden"
       >
         {/* Top ambient highlight line */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-from via-accent-via to-accent-to" />

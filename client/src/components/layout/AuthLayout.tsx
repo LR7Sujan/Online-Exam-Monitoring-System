@@ -43,14 +43,14 @@ export function AuthLayout({ children, visualEmphasis = 'default' }: AuthLayoutP
         <Link to="/" className="inline-flex items-center min-h-[44px]">
           <Logo variant="static" size="sm" />
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 rounded-2xl px-1.5 py-1 bg-[var(--auth-glass-pill-bg)] border border-[var(--auth-glass-pill-border)] backdrop-blur-md shadow-sm dark:shadow-none dark:border-transparent">
           <AccentPicker variant="popover" placement="bottom-end" />
           <ThemeToggle />
         </div>
       </header>
 
       {/* Desktop Theme & Accent Toggles in Top Right (>= lg) */}
-      <div className="hidden lg:flex absolute top-5 right-8 z-30 items-center gap-2">
+      <div className="hidden lg:flex absolute top-5 right-8 z-30 items-center gap-1.5 rounded-2xl px-1.5 py-1 bg-[var(--auth-glass-pill-bg)] border border-[var(--auth-glass-pill-border)] backdrop-blur-md shadow-sm dark:shadow-none dark:border-transparent">
         <AccentPicker variant="popover" placement="bottom-end" />
         <ThemeToggle />
       </div>
@@ -116,7 +116,7 @@ export function AuthLayout({ children, visualEmphasis = 'default' }: AuthLayoutP
       </main>
 
       {/* Plain-language Footer */}
-      <footer className="w-full py-2 sm:py-2.5 border-t border-border/70 text-xs text-muted-foreground flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center z-10 px-4">
+      <footer className="w-full py-2 sm:py-2.5 bg-[var(--auth-glass-pill-bg)] backdrop-blur-md border-t border-[var(--auth-glass-pill-border)] text-xs text-muted-foreground flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center z-10 px-4">
         <span>ProctorIQ</span>
         <span className="hidden sm:inline text-border">·</span>
         <span>Academic integrity</span>

@@ -21,7 +21,7 @@ export function AccessDeniedPage() {
 
   return (
     <AuthLayout visualEmphasis="lock">
-      <div className="rounded-3xl border border-danger/30 bg-[color-mix(in_srgb,var(--surface)_94%,transparent)] backdrop-blur-2xl p-6 sm:p-7 shadow-layered-lg text-center space-y-5 relative overflow-hidden">
+      <div className="rounded-3xl border border-danger/30 bg-[var(--auth-card-bg)] backdrop-blur-2xl p-6 sm:p-7 shadow-[var(--auth-card-shadow)] text-center space-y-5 relative overflow-hidden">
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 to-amber-500" />
 
         <div className="w-12 h-12 rounded-2xl border border-danger/30 bg-danger/10 flex items-center justify-center mx-auto text-danger">

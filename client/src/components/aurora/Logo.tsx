@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useId, useRef, useState } from 'react';
 import { useTheme } from '../../context/ThemeContext';
 
-export type LogoSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+export type LogoSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'hero';
 export type LogoVariant = 'animated' | 'static';
 
 export interface LogoProps {
@@ -19,6 +19,7 @@ const SIZE_PX: Record<LogoSize, number> = {
   md: 36,
   lg: 44,
   xl: 56,
+  hero: 120,
 };
 
 const WORDMARK_CLASS: Record<LogoSize, string> = {
@@ -27,6 +28,7 @@ const WORDMARK_CLASS: Record<LogoSize, string> = {
   md: 'text-lg',
   lg: 'text-xl',
   xl: 'text-2xl',
+  hero: 'text-3xl',
 };
 
 const LazyLiquidMetalLogo = lazy(() => import('./LiquidMetalLogo'));

@@ -23,6 +23,17 @@
     --dotted-grid-color: rgba(15, 23, 42, 0.05);
     --aurora-opacity: 0.25;
 
+    /* Crystal Aurora light auth tokens */
+    --auth-aurora-sky: rgba(186, 230, 253, 0.72);
+    --auth-aurora-periwinkle: rgba(199, 210, 254, 0.68);
+    --auth-aurora-lavender: rgba(221, 214, 254, 0.48);
+    --auth-aurora-ray: rgba(255, 255, 255, 0.55);
+    --auth-card-bg: rgba(255, 255, 255, 0.82);
+    --auth-card-border: rgba(147, 197, 253, 0.58);
+    --auth-card-shadow: 0 20px 45px -15px rgba(30, 58, 138, 0.14), 0 4px 14px -2px rgba(15, 23, 42, 0.06);
+    --auth-glass-pill-bg: rgba(255, 255, 255, 0.72);
+    --auth-glass-pill-border: rgba(147, 197, 253, 0.48);
+
     /* Fixed semantic tokens (WCAG AA compliant on Crystal Aurora) */
     --semantic-emerald: #047857;
     --semantic-amber: #B45309;
@@ -92,6 +103,13 @@
     --surface-hover: #1E293B;
     --dotted-grid-color: rgba(248, 250, 252, 0.05);
     --aurora-opacity: 0.85;
+
+    /* Preserve exact Midnight Aurora dark auth tokens */
+    --auth-card-bg: color-mix(in srgb, var(--surface) 94%, transparent);
+    --auth-card-border: var(--border);
+    --auth-card-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+    --auth-glass-pill-bg: transparent;
+    --auth-glass-pill-border: rgba(30, 41, 59, 0.7);
 
     /* Fixed semantic tokens (WCAG AA compliant on Midnight Aurora) */
     --semantic-emerald: #34D399;
@@ -373,6 +391,16 @@
 @keyframes avFloatLaptop {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-2.5px); }
+}
+
+@keyframes logoFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes crystalAuroraDrift {
+  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1); }
+  50% { transform: translate3d(-2%, 1.5%, 0) scale(1.04); }
 }
 
 @keyframes avOrbitRings {

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
   Database,
@@ -17,7 +18,8 @@ import {
   Video,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { AdminOverviewDashboard } from '../components/admin/AdminOverviewDashboard';
+import { AdminMissionOverview } from '../components/admin/AdminMissionOverview';
+import { AdminTelemetryAnalytics } from '../components/admin/AdminTelemetryAnalytics';
 import { ExamWizardModal } from '../components/admin/ExamWizardModal';
 import { ViolationRulesManager } from '../components/admin/ViolationRulesManager';
 import { UsersManagerTable } from '../components/admin/UsersManagerTable';
@@ -45,20 +47,12 @@ export function AdminDashboardPage({
 }) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'exams' | 'rules' | 'users' | 'results' | 'db'
-  >(
-    initialTab === 'analytics' || initialTab === 'overview'
-      ? 'overview'
-      : (initialTab as 'exams' | 'rules' | 'users' | 'results' | 'db')
-  );
+    'overview' | 'analytics' | 'exams' | 'rules' | 'users' | 'results' | 'db'
+  >(initialTab);
 
   // Synchronize active tab when URL route changes (e.g. /admin <-> /admin/exams <-> /admin/analytics)
   useEffect(() => {
-    if (initialTab === 'analytics' || initialTab === 'overview') {
-      setActiveTab('overview');
-    } else if (initialTab) {
-      setActiveTab(initialTab as 'exams' | 'rules' | 'users' | 'results' | 'db');
-    }
+    setActiveTab(initialTab);
   }, [initialTab]);
 
   // Exam Management States
@@ -211,19 +205,39 @@ export function AdminDashboardPage({
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand" />
               </span>
               <span className="font-mono text-xs uppercase tracking-widest text-brand font-semibold">
-                Governance & Intelligence Deck
+                {activeTab === 'overview'
+                  ? 'Daily Operational Briefing'
+                  : activeTab === 'analytics'
+                    ? 'Analytics Workspace'
+                    : 'Governance & Intelligence Deck'}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
-              Administrator Console
+              {activeTab === 'overview'
+                ? 'Mission Overview'
+                : activeTab === 'analytics'
+                  ? 'Telemetry & Heatmap'
+                  : 'Administrator Console'}
             </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              {activeTab === 'overview'
+                ? 'Live session pulse, items needing attention, and recent exam activity.'
+                : activeTab === 'analytics'
+                  ? 'Filterable violation telemetry, circadian patterns, and integrity analytics.'
+                  : 'Manage assessment blueprints, violation rules, user directory, and system telemetry.'}
+            </p>
           </div>
 
           {/* Navigation Tab Pills */}
-          <div className="flex items-center gap-1.5 rounded-2xl border border-border bg-surface p-1 shadow-sm overflow-x-auto scrollbar-none">
+          <div
+            role="tablist"
+            aria-label="Administrator Console sections"
+            className="flex items-center gap-1.5 rounded-2xl border border-border bg-surface p-1 shadow-sm overflow-x-auto scrollbar-none"
+          >
             {[
-              { id: 'overview', label: 'Overview Analytics', icon: BarChart3 },
-              { id: 'exams', label: 'Exam Manager', icon: GraduationCap },
+              { id: 'overview', label: 'Mission Overview', icon: Activity, route: '/admin' },
+              { id: 'analytics', label: 'Telemetry & Heatmap', icon: BarChart3, route: '/admin/analytics' },
+              { id: 'exams', label: 'Exam Manager', icon: GraduationCap, route: '/admin/exams' },
               { id: 'rules', label: 'Rules & Simulator', icon: Scale },
               { id: 'users', label: 'User Directory', icon: Users },
               { id: 'results', label: 'Results & Exports', icon: Shield },
@@ -235,7 +249,15 @@ export function AdminDashboardPage({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setActiveTab(t.id as typeof activeTab)}
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    if (t.route) {
+                      navigate(t.route);
+                    } else {
+                      setActiveTab(t.id as typeof activeTab);
+                    }
+                  }}
                   className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-mono font-medium whitespace-nowrap transition-all cursor-pointer ${
                     isActive
                       ? 'bg-brand text-accent-foreground shadow-sm'
@@ -251,9 +273,22 @@ export function AdminDashboardPage({
         </div>
 
         {/* ================================================================ */}
-        {/* 1. OVERVIEW DASHBOARD */}
+        {/* 1. MISSION OVERVIEW (/admin) */}
         {/* ================================================================ */}
-        {activeTab === 'overview' && <AdminOverviewDashboard />}
+        {activeTab === 'overview' && (
+          <AdminMissionOverview
+            onCreateExam={() => {
+              setEditingExam(null);
+              setWizardOpen(true);
+            }}
+            onOpenRules={() => setActiveTab('rules')}
+          />
+        )}
+
+        {/* ================================================================ */}
+        {/* 1b. TELEMETRY & HEATMAP (/admin/analytics) */}
+        {/* ================================================================ */}
+        {activeTab === 'analytics' && <AdminTelemetryAnalytics />}
 
         {/* ================================================================ */}
         {/* 2. EXAM MANAGEMENT */}

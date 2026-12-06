@@ -92,24 +92,24 @@ export function AuthVisual({
         shieldStroke: '#94A3B8',
         shieldHighlight: '#818CF8',
         ringStroke: '#4F46E5',
-        ringOpacity: 0.22,
+        ringOpacity: 0.32,
         netStroke: 'var(--accent)',
-        netOpacity: 0.24,
+        netOpacity: 0.30,
         laptopBodyStart: '#F8FAFC',
         laptopBodyEnd: '#E2E8F0',
         laptopBase: '#CBD5E1',
         screenBg: '#FFFFFF',
         screenBorder: '#CBD5E1',
         glassFill: '#FFFFFF',
-        glassFillOpacity: 0.92,
-        glassStroke: '#CBD5E1',
+        glassFillOpacity: 0.94,
+        glassStroke: '#BFDBFE',
         textPrimary: '#0F172A',
         textMuted: '#64748B',
         barTrack: '#E2E8F0',
         barFill: '#4F46E5',
         accent: '#2563EB',
         safe: '#059669',
-        shadowColor: '#94A3B8',
+        shadowColor: '#64748B',
       };
 
   const viewBox = intensity === 'minimal' ? '140 20 360 320' : '0 0 640 440';
@@ -118,7 +118,7 @@ export function AuthVisual({
 
   return (
     <div
-      className={`w-full max-w-full transition-transform duration-300 ease-out ${
+      className={`relative w-full max-w-full transition-transform duration-300 ease-out ${
         canAnimate ? 'av-animated' : ''
       } ${tabHidden ? 'av-paused' : ''} ${className}`}
       style={
@@ -140,6 +140,16 @@ export function AuthVisual({
         if (canParallax) setParallax({ x: 0, y: 0 });
       }}
     >
+      {!isDark && intensity !== 'minimal' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-4 rounded-full blur-2xl"
+          style={{
+            background:
+              'radial-gradient(circle, var(--auth-aurora-sky) 0%, var(--auth-aurora-periwinkle) 45%, transparent 75%)',
+          }}
+        />
+      )}
       <svg
         viewBox={viewBox}
         width={width}

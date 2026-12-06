@@ -22,11 +22,15 @@ import {
 import { Skeleton } from '../ui/Skeleton';
 import { EmptyState, ErrorState } from '../ui/EmptyState';
 
-export type HeatmapTimeRange = 'all' | '7';
+export type HeatmapTimeRange = 'all' | '7' | '30' | '90';
 
 export interface CircadianHeatmapProps {
   className?: string;
   initialRange?: HeatmapTimeRange;
+  days?: 7 | 30 | 90;
+  examId?: number;
+  violationType?: string;
+  integrityStatus?: 'CLEAN' | 'FLAGGED' | 'DISQUALIFIED';
 }
 
 interface ActiveCellState {
@@ -105,11 +109,17 @@ function SeverityIcon({ severity, className = 'w-3.5 h-3.5' }: { severity: strin
 export function CircadianHeatmap({
   className = '',
   initialRange = 'all',
+  days,
+  examId,
+  violationType,
+  integrityStatus,
 }: CircadianHeatmapProps) {
   const [timeRange, setTimeRange] = useState<HeatmapTimeRange>(initialRange);
   const [activeCell, setActiveCell] = useState<ActiveCellState | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ rowIdx: number; hour: number }>({ rowIdx: 0, hour: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const effectiveDays = days ? String(days) : timeRange;
 
   const {
     data: rawRecords,
@@ -118,11 +128,15 @@ export function CircadianHeatmap({
     error,
     refetch,
   } = useQuery({
-    queryKey: ['analytics', 'heatmap', timeRange],
+    queryKey: ['analytics', 'heatmap', effectiveDays, examId ?? null, violationType ?? null, integrityStatus ?? null],
     queryFn: () => {
-      const url =
-        timeRange === '7' ? '/analytics/heatmap?days=7' : '/analytics/heatmap';
-      return api.get<RawHeatmapRecord[]>(url);
+      const params = new URLSearchParams();
+      if (effectiveDays !== 'all') params.set('days', effectiveDays);
+      if (examId !== undefined) params.set('examId', String(examId));
+      if (violationType) params.set('violationType', violationType);
+      if (integrityStatus) params.set('integrityStatus', integrityStatus);
+      const qs = params.toString();
+      return api.get<RawHeatmapRecord[]>(qs ? `/analytics/heatmap?${qs}` : '/analytics/heatmap');
     },
     placeholderData: keepPreviousData,
     refetchInterval: 30000,

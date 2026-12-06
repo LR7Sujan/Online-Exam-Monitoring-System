@@ -125,7 +125,7 @@ function readThemePalette(resolvedTheme: 'light' | 'dark'): {
 const SCRIM_OPACITY: Record<AuroraIntensity, { dark: string; light: string }> = {
   cinematic: {
     dark: 'bg-[color-mix(in_srgb,var(--background)_45%,transparent)]',
-    light: 'bg-[color-mix(in_srgb,var(--background)_68%,transparent)]',
+    light: 'bg-[color-mix(in_srgb,var(--background)_26%,transparent)]',
   },
   ambient: {
     dark: 'bg-[color-mix(in_srgb,var(--background)_70%,transparent)]',
@@ -263,14 +263,25 @@ export function AuroraProvider({ children }: { children: React.ReactNode }) {
       data-testid="aurora-css-fallback"
       data-fallback-reason={fallbackReason ?? 'loading'}
       aria-hidden="true"
-      className="absolute inset-0 pointer-events-none"
+      className="absolute inset-0 pointer-events-none overflow-hidden"
       style={{
         background:
           resolvedTheme === 'dark'
             ? 'radial-gradient(ellipse 80% 60% at 20% 20%, var(--accent-soft), transparent 65%), radial-gradient(ellipse 70% 55% at 80% 75%, var(--accent-glow), transparent 60%), var(--background)'
-            : 'radial-gradient(ellipse 80% 60% at 20% 20%, var(--accent-soft), transparent 65%), radial-gradient(ellipse 70% 55% at 80% 75%, var(--surface-2), transparent 60%), var(--background)',
+            : 'linear-gradient(128deg, transparent 15%, var(--auth-aurora-ray) 38%, transparent 58%), radial-gradient(ellipse 75% 60% at 15% 18%, var(--auth-aurora-sky), transparent 65%), radial-gradient(ellipse 68% 58% at 82% 30%, var(--auth-aurora-periwinkle), transparent 62%), radial-gradient(ellipse 70% 55% at 45% 88%, var(--auth-aurora-lavender), transparent 64%), var(--background)',
       }}
-    />
+    >
+      {resolvedTheme === 'light' && intensity === 'cinematic' && !reducedMotion && !tabHidden && (
+        <div
+          className="absolute -inset-8 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(ellipse 60% 50% at 28% 35%, var(--auth-aurora-sky), transparent 68%), radial-gradient(ellipse 55% 48% at 74% 68%, var(--auth-aurora-periwinkle), transparent 66%)',
+            animation: 'crystalAuroraDrift 18s ease-in-out infinite',
+          }}
+        />
+      )}
+    </div>
   );
 
   return (

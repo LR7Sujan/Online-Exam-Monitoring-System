@@ -14,7 +14,6 @@ import { useAuthStore } from '../store/authStore';
 import { SeverityBadge } from '../components/ui/SeverityBadge';
 import { MockDashboardCard } from '../components/landing/MockDashboardCard';
 import { Logo } from '../components/aurora/Logo';
-import { SecurityShield3D } from '../components/aurora/SecurityShield3D';
 import { HeroFocusEntrance, MagneticButton } from '../components/aurora/MotionPrimitives';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
@@ -199,8 +198,14 @@ export function LandingPage() {
         </div>
 
         <div className="lg:col-span-5 w-full space-y-4">
-          <div className="rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl p-3">
-            <SecurityShield3D />
+          <div className="relative rounded-2xl border border-border bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl p-3 h-[210px] flex items-center justify-center overflow-hidden">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute w-40 h-40 rounded-full bg-accent/15 blur-2xl"
+            />
+            <div className="relative motion-safe:animate-[logoFloat_6s_ease-in-out_infinite]">
+              <Logo variant="static" size="hero" showWordmark={false} />
+            </div>
           </div>
           <MockDashboardCard />
         </div>

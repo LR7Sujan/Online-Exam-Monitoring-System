@@ -1,27 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
   <defs>
-    <linearGradient id="chromeShield" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F8FAFC" />
-      <stop offset="32%" stop-color="#94A3B8" />
+    <linearGradient id="proctoriq-fav-fill" x1="10" y1="6" x2="38" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2E8F0" />
+      <stop offset="32%" stop-color="#64748B" />
       <stop offset="68%" stop-color="#2563EB" />
       <stop offset="100%" stop-color="#06B6D4" />
     </linearGradient>
-    <linearGradient id="shieldEdge" x1="10" y1="6" x2="38" y2="42" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E2E8F0" />
-      <stop offset="50%" stop-color="#1E3A8A" />
-      <stop offset="100%" stop-color="#22D3EE" />
+    <linearGradient id="proctoriq-fav-stroke" x1="10" y1="6" x2="38" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94A3B8" />
+      <stop offset="55%" stop-color="#1E40AF" />
+      <stop offset="100%" stop-color="#0EA5E9" />
     </linearGradient>
   </defs>
-  <rect width="48" height="48" rx="12" fill="#050810" />
   <path
     d="M24 6L10 12V23C10 32.2 16 40.4 24 43C32 40.4 38 32.2 38 23V12L24 6Z"
-    fill="url(#chromeShield)"
-    stroke="url(#shieldEdge)"
+    fill="url(#proctoriq-fav-fill)"
+    stroke="url(#proctoriq-fav-stroke)"
     stroke-width="1.5"
   />
   <path
     d="M18.5 24.5L22.2 28.2L30 20.4"
-    stroke="#050810"
+    stroke="#FFFFFF"
     stroke-width="3"
     stroke-linecap="round"
     stroke-linejoin="round"
