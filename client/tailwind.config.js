@@ -67,15 +67,27 @@ export default {
         },
         // Aurora Bento CSS-Variable Tokens (Dual-Theme)
         background: 'var(--background)',
+        'bg-section': 'var(--bg-section, var(--surface-2))',
         foreground: 'var(--foreground)',
         primary: 'var(--primary)',
-        text: 'var(--foreground)',
+        indigo: 'var(--indigo, #4F46E5)',
+        cyan: 'var(--cyan, #06B6D4)',
+        text: {
+          DEFAULT: 'var(--foreground)',
+          secondary: 'var(--text-secondary, var(--muted-foreground))',
+          muted: 'var(--text-muted, var(--muted-foreground))',
+        },
         surface: {
           DEFAULT: 'var(--surface)',
           elevated: 'var(--surface-elevated)',
+          raised: 'var(--surface-raised, var(--surface-elevated))',
+          tint: 'var(--surface-tint, var(--accent-soft))',
           2: 'var(--surface-2)',
         },
         'surface-2': 'var(--surface-2)',
+        success: 'var(--success, var(--semantic-emerald))',
+        warning: 'var(--warning, var(--semantic-amber))',
+        critical: 'var(--critical, var(--semantic-rose))',
         border: {
           DEFAULT: withColorMix('--border'),
           strong: withColorMix('--border-strong'),

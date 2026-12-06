@@ -9,46 +9,68 @@
   /* Light Theme: Crystal Aurora (default root tokens) */
   :root {
     color-scheme: light;
-    --background: #F5F7FA;
+    --bg: #F5F7FB;
+    --bg-section: #EEF3F8;
+    --background: var(--bg);
     --surface: #FFFFFF;
-    --surface-elevated: #FFFFFF;
-    --surface-2: #EDF2F7;
-    --primary: #4F46E5;
-    --border: #DCE3EB;
-    --border-strong: #CBD5E1;
-    --foreground: #0F172A;
-    --muted: #EDF2F7;
-    --muted-foreground: #475569;
+    --surface-raised: #FFFFFF;
+    --surface-elevated: var(--surface-raised);
+    --surface-tint: rgba(79, 70, 229, 0.04);
+    --surface-2: #EEF3F8;
+    --primary: #2563EB;
+    --indigo: #4F46E5;
+    --cyan: #06B6D4;
+    --border: #D9E2EC;
+    --border-strong: #C7D4E5;
+    --text: #0F172A;
+    --foreground: var(--text);
+    --text-secondary: #5B6B82;
+    --text-muted: #7A889D;
+    --muted: #EEF3F8;
+    --muted-foreground: var(--text-secondary);
     --surface-hover: #E2E8F0;
-    --dotted-grid-color: rgba(15, 23, 42, 0.05);
-    --aurora-opacity: 0.25;
+    --dotted-grid-color: rgba(37, 99, 235, 0.07);
+    --dotted-grid-opacity: 0.55;
+    --aurora-opacity: 0.28;
+
+    /* Light-only decorative background helper tokens */
+    --bg-spotlight-primary: rgba(37, 99, 235, 0.07);
+    --bg-spotlight-indigo: rgba(79, 70, 229, 0.06);
+    --bg-spotlight-cyan: rgba(6, 182, 212, 0.06);
+    --bg-aurora-tint-1: rgba(186, 230, 253, 0.45);
+    --bg-aurora-tint-2: rgba(199, 210, 254, 0.40);
+    --bg-aurora-tint-3: rgba(221, 214, 254, 0.28);
 
     /* Crystal Aurora light auth tokens */
     --auth-aurora-sky: rgba(186, 230, 253, 0.72);
     --auth-aurora-periwinkle: rgba(199, 210, 254, 0.68);
     --auth-aurora-lavender: rgba(221, 214, 254, 0.48);
     --auth-aurora-ray: rgba(255, 255, 255, 0.55);
-    --auth-card-bg: rgba(255, 255, 255, 0.82);
+    --auth-card-bg: rgba(255, 255, 255, 0.86);
     --auth-card-border: rgba(147, 197, 253, 0.58);
     --auth-card-shadow: 0 20px 45px -15px rgba(30, 58, 138, 0.14), 0 4px 14px -2px rgba(15, 23, 42, 0.06);
-    --auth-glass-pill-bg: rgba(255, 255, 255, 0.72);
+    --auth-glass-pill-bg: rgba(255, 255, 255, 0.76);
     --auth-glass-pill-border: rgba(147, 197, 253, 0.48);
 
-    /* Fixed semantic tokens (WCAG AA compliant on Crystal Aurora) */
-    --semantic-emerald: #047857;
+    /* Semantic base + WCAG AA text/chip variants on Crystal Aurora */
+    --success: #16A34A;
+    --warning: #D97706;
+    --critical: #DC2626;
+
+    --semantic-emerald: #15803D;
     --semantic-amber: #B45309;
-    --semantic-rose: #BE123C;
+    --semantic-rose: #DC2626;
     --semantic-sky: #0369A1;
 
-    --semantic-emerald-bg: #ECFDF5;
-    --semantic-amber-bg: #FFFBEB;
-    --semantic-rose-bg: #FFF1F2;
-    --semantic-sky-bg: #F0F9FF;
+    --semantic-emerald-bg: rgba(22, 163, 74, 0.09);
+    --semantic-amber-bg: rgba(217, 119, 6, 0.09);
+    --semantic-rose-bg: rgba(220, 38, 38, 0.09);
+    --semantic-sky-bg: rgba(6, 182, 212, 0.09);
 
-    --semantic-emerald-border: #A7F3D0;
-    --semantic-amber-border: #FDE68A;
-    --semantic-rose-border: #FECDD3;
-    --semantic-sky-border: #BAE6FD;
+    --semantic-emerald-border: rgba(22, 163, 74, 0.28);
+    --semantic-amber-border: rgba(217, 119, 6, 0.30);
+    --semantic-rose-border: rgba(220, 38, 38, 0.28);
+    --semantic-sky-border: rgba(6, 182, 212, 0.30);
 
     /* Typography scale */
     --text-h1: 2.25rem;
@@ -69,9 +91,9 @@
     --radius-md: 12px;
     --radius-lg: 16px;
     --radius-xl: 20px;
-    --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
-    --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08);
-    --shadow-lg: 0 16px 32px -8px rgba(15, 23, 42, 0.12);
+    --shadow-sm: 0 1px 2px 0 rgba(30, 58, 138, 0.05);
+    --shadow-md: 0 4px 12px -2px rgba(30, 58, 138, 0.07), 0 1px 3px 0 rgba(15, 23, 42, 0.04);
+    --shadow-lg: 0 16px 32px -8px rgba(30, 58, 138, 0.10), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
     --focus-ring: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
     --opacity-disabled: 0.5;
 

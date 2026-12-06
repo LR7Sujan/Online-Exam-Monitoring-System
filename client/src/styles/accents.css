@@ -20,9 +20,9 @@
   --accent-to: #06B6D4;
   --accent: #1D4ED8;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-soft: rgba(37, 99, 235, 0.09);
   --accent-border: rgba(37, 99, 235, 0.25);
-  --ring: #4F46E5;
+  --ring: #2563EB;
   --accent-glow: rgba(37, 99, 235, 0.18);
 
   --brand: var(--accent);
@@ -50,15 +50,15 @@
 
 /* 2. CRYSTAL AURORA (LIGHT) ACCENT TOKENS */
 html:not(.dark)[data-accent="indigo"] {
-  --primary: #4F46E5;
+  --primary: #2563EB;
   --accent-from: #4F46E5;
   --accent-via: #2563EB;
-  --accent-to: #0284C7;
+  --accent-to: #06B6D4;
   --accent: #1D4ED8;
   --accent-foreground: #FFFFFF;
-  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-soft: rgba(79, 70, 229, 0.08);
   --accent-border: rgba(37, 99, 235, 0.25);
-  --ring: #4F46E5;
+  --ring: #2563EB;
   --accent-glow: rgba(37, 99, 235, 0.18);
 }
 
