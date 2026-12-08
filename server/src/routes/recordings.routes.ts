@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import express from 'express';
+import type { RowDataPacket } from 'mysql2';
 import { z } from 'zod';
 import { queryRows } from '../config/db.js';
 import { requireAuth, requireRole, verifyJwtToken, type AuthenticatedRequest } from '../middleware/auth.js';
@@ -24,6 +25,7 @@ import {
   verifyRecordingStreamSignature,
 } from '../services/recordingService.js';
 import { getStorageAdapter } from '../storage/index.js';
+import { emitRecordingDeleted } from '../realtime/publisher.js';
 import { AppError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
 import type { ExamSessionRow, JwtUserPayload } from '../types/api.js';
@@ -605,11 +607,25 @@ recordingsRouter.delete(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const { recordingId } = req.params as unknown as z.infer<typeof recordingIdParamSchema>;
-      const deleted = await deleteRecording(recordingId);
-      if (!deleted) {
-        throw new AppError(404, 'RECORDING_NOT_FOUND', 'Recording not found or already deleted');
+      const actorRows = await queryRows<Array<RowDataPacket & { full_name: string | null }>>(
+        'SELECT full_name FROM Users WHERE id = ? LIMIT 1',
+        [Number(req.user!.sub)]
+      );
+      const deletedByName = actorRows[0]?.full_name ?? req.user!.email ?? 'Admin';
+      const result = await deleteRecording(recordingId, { deletedByName });
+
+      if (!result.alreadyDeleted) {
+        emitRecordingDeleted({
+          recordingId: result.recordingId,
+          sessionId: result.sessionId,
+          examId: result.examId,
+          studentId: result.studentId,
+          deletedAt: result.deletedAt,
+          deletedByName: result.deletedByName,
+        });
       }
-      sendSuccess(res, { deleted: true, recordingId });
+
+      sendSuccess(res, result);
     } catch (err) {
       next(err);
     }

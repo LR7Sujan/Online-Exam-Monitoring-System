@@ -29,6 +29,8 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
+import { useSocketContext } from '../../context/useSocketContext';
+import { invalidateRecordingQueries } from '../../utils/recordingCache';
 import { TrustRing } from '../ui/TrustRing';
 import { StatusPill } from '../ui/StatusPill';
 import { Modal } from '../ui/Modal';
@@ -43,6 +45,7 @@ export interface RecordingPlayerProps {
   recordingId: number;
   isOpen?: boolean;
   onClose?: () => void;
+  onDeleted?: (info: { recordingId: number; deletedAt?: string; deletedByName?: string | null }) => void;
   mode?: 'modal' | 'fullpage' | 'embedded';
 }
 
@@ -53,6 +56,7 @@ export function RecordingPlayer({
   recordingId,
   isOpen = true,
   onClose,
+  onDeleted,
   mode = 'modal',
 }: RecordingPlayerProps) {
   const queryClient = useQueryClient();
@@ -103,7 +107,78 @@ export function RecordingPlayer({
   const [noteInput, setNoteInput] = useState<string>('');
   const [lightboxSnapshot, setLightboxSnapshot] = useState<string | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletedState, setDeletedState] = useState<{
+    deletedAt: string | null;
+    deletedByName: string | null;
+  } | null>(null);
   const [downloadModalOpen, setDownloadModalOpen] = useState<boolean>(false);
+  const { socket } = useSocketContext();
+
+  const stopAndClearVideo = useCallback(() => {
+    const video = videoRef.current;
+    if (video) {
+      try {
+        video.pause();
+      } catch {
+        // ignore pause errors
+      }
+      if (document.pictureInPictureElement === video) {
+        document.exitPictureInPicture().catch(() => {});
+      }
+      video.removeAttribute('src');
+      video.load();
+    }
+    if (document.fullscreenElement && document.fullscreenElement === containerRef.current) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setSignedStreamUrl((prev) => {
+      if (prev.startsWith('blob:')) {
+        URL.revokeObjectURL(prev);
+      }
+      return '';
+    });
+    setStreamExpiresAt(null);
+    setIsPlaying(false);
+    setIsBuffering(false);
+  }, []);
+
+  // Cleanup video stream when modal closes or component unmounts / route changes
+  useEffect(() => {
+    if (!isOpen) {
+      stopAndClearVideo();
+    }
+  }, [isOpen, stopAndClearVideo]);
+
+  useEffect(() => {
+    return () => {
+      stopAndClearVideo();
+    };
+  }, [stopAndClearVideo]);
+
+  // Reset deletedState when switching to a different recordingId
+  useEffect(() => {
+    setDeletedState(null);
+    setDeleteError(null);
+  }, [recordingId]);
+
+  // Listen for remote/concurrent recording deletion
+  useEffect(() => {
+    if (!socket || !recordingId) return;
+    const handleRemoteDeleted = (payload: Record<string, unknown>) => {
+      if (Number(payload.recordingId ?? 0) !== Number(recordingId)) return;
+      stopAndClearVideo();
+      setDeleteModalOpen(false);
+      setDeletedState({
+        deletedAt: typeof payload.deletedAt === 'string' ? payload.deletedAt : null,
+        deletedByName: typeof payload.deletedByName === 'string' ? payload.deletedByName : null,
+      });
+    };
+    socket.on('recording:deleted', handleRemoteDeleted);
+    return () => {
+      socket.off('recording:deleted', handleRemoteDeleted);
+    };
+  }, [socket, recordingId, stopAndClearVideo]);
 
   // Sync fullscreen state with document fullscreenchange
   useEffect(() => {
@@ -171,6 +246,15 @@ export function RecordingPlayer({
         setStreamError(null);
       } catch (err: unknown) {
         const e = err as { code?: string; status?: number; message?: string };
+        if (e?.status === 404 || e?.status === 410 || e?.code === 'RECORDING_NOT_FOUND') {
+          stopAndClearVideo();
+          setDeletedState({ deletedAt: null, deletedByName: null });
+          invalidateRecordingQueries(queryClient, {
+            recordingId,
+            sessionId: recording?.session_id ?? null,
+          });
+          return;
+        }
         if (e?.status === 403 || e?.code === 'FORBIDDEN') {
           setStreamError({
             code: 'FORBIDDEN',
@@ -189,7 +273,7 @@ export function RecordingPlayer({
         setHasError(true);
       }
     },
-    [recordingId, token, backendOrigin]
+    [recordingId, token, backendOrigin, queryClient, recording?.session_id, stopAndClearVideo]
   );
 
   // Derive terminal non-playable recording states from metadata before rendering <video>
@@ -374,15 +458,50 @@ export function RecordingPlayer({
   });
 
   const deleteRecordingMutation = useMutation({
-    mutationFn: () => api.delete(`/recordings/${recordingId}`),
-    onSuccess: () => {
-      toast.success('Exam recording permanently deleted');
-      queryClient.invalidateQueries({ queryKey: ['recording-review', recordingId] });
-      queryClient.invalidateQueries({ queryKey: ['session-recording'] });
+    mutationFn: () =>
+      api.delete<{
+        deleted: boolean;
+        alreadyDeleted?: boolean;
+        recordingId: number;
+        sessionId?: number | null;
+        examId?: number | null;
+        studentId?: number | null;
+        deletedAt?: string;
+        deletedByName?: string | null;
+      }>(`/recordings/${recordingId}`),
+    onMutate: () => {
+      setDeleteError(null);
+    },
+    onSuccess: (data) => {
+      stopAndClearVideo();
+      setDeleteError(null);
       setDeleteModalOpen(false);
+      setDeletedState({
+        deletedAt: data?.deletedAt ?? new Date().toISOString(),
+        deletedByName: data?.deletedByName ?? null,
+      });
+      invalidateRecordingQueries(queryClient, {
+        recordingId,
+        sessionId: data?.sessionId ?? recording?.session_id ?? null,
+        studentId: data?.studentId ?? null,
+        examId: data?.examId ?? null,
+        deletedAt: data?.deletedAt ?? null,
+        deletedByName: data?.deletedByName ?? null,
+      });
+      toast.success('Exam recording permanently deleted');
+      onDeleted?.({
+        recordingId,
+        deletedAt: data?.deletedAt,
+        deletedByName: data?.deletedByName,
+      });
       onClose?.();
     },
-    onError: () => toast.error('Failed to delete recording'),
+    onError: (err: unknown) => {
+      const e = err as { message?: string };
+      const msg = e?.message || 'Failed to delete recording. Please try again.';
+      setDeleteError(msg);
+      toast.error(msg);
+    },
   });
 
   // Handle note submission
@@ -565,6 +684,15 @@ export function RecordingPlayer({
             await fetchSignedStreamUrl(true);
             return;
           }
+          if (errCode === 'RECORDING_NOT_FOUND' || probe.status === 410) {
+            stopAndClearVideo();
+            setDeletedState({ deletedAt: null, deletedByName: null });
+            invalidateRecordingQueries(queryClient, {
+              recordingId,
+              sessionId: recording?.session_id ?? null,
+            });
+            return;
+          }
           if (errCode === 'FILE_MISSING' || errCode === 'FILE_NOT_FOUND') {
             setStreamError({
               code: 'FILE_MISSING',
@@ -644,7 +772,7 @@ export function RecordingPlayer({
       });
     }
     setHasError(true);
-  }, [streamUrl, fetchSignedStreamUrl]);
+  }, [streamUrl, fetchSignedStreamUrl, queryClient, recording?.session_id, recordingId, stopAndClearVideo]);
 
   const handleTimeUpdate = () => {
     if (!videoRef.current || isScrubbing) return;
@@ -717,6 +845,34 @@ export function RecordingPlayer({
 
   // If closed, return null
   if (!isOpen) return null;
+
+  if (deletedState) {
+    const formattedDate = deletedState.deletedAt
+      ? new Date(deletedState.deletedAt).toLocaleString()
+      : null;
+    const deletedMsg = formattedDate
+      ? `This recording was deleted on ${formattedDate}${
+          deletedState.deletedByName ? ` by ${deletedState.deletedByName}` : ''
+        }.`
+      : 'This recording was deleted.';
+
+    if (mode === 'modal') {
+      return null;
+    }
+
+    return (
+      <div
+        data-testid="recording-deleted-state"
+        className="w-full rounded-2xl border border-border bg-surface p-8 text-center shadow-sm"
+      >
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface-elevated text-muted-foreground">
+          <Trash2 className="h-5 w-5" />
+        </div>
+        <h3 className="text-sm font-semibold text-foreground">Recording Deleted</h3>
+        <p className="mt-1 text-xs text-muted-foreground">{deletedMsg}</p>
+      </div>
+    );
+  }
 
   const content = (
     <div
@@ -1531,25 +1687,42 @@ export function RecordingPlayer({
       {/* DELETE CONFIRMATION MODAL */}
       <Modal
         isOpen={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
+        onClose={() => {
+          if (!deleteRecordingMutation.isPending) {
+            setDeleteError(null);
+            setDeleteModalOpen(false);
+          }
+        }}
         size="sm"
         title="Permanently Delete Recording?"
         footer={
           <div className="flex items-center justify-end gap-2 w-full">
             <button
               type="button"
-              onClick={() => setDeleteModalOpen(false)}
-              className="px-3 py-1.5 rounded-xl text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              disabled={deleteRecordingMutation.isPending}
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteModalOpen(false);
+              }}
+              className="px-3 py-1.5 rounded-xl text-xs text-muted-foreground hover:text-foreground disabled:opacity-50 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
+              data-testid="confirm-delete-recording-btn"
               disabled={deleteRecordingMutation.isPending}
               onClick={() => deleteRecordingMutation.mutate()}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-60 shadow-sm cursor-pointer"
             >
-              {deleteRecordingMutation.isPending ? 'Deleting...' : 'Permanently Delete'}
+              {deleteRecordingMutation.isPending && (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              )}
+              {deleteRecordingMutation.isPending
+                ? 'Deleting...'
+                : deleteError
+                ? 'Retry'
+                : 'Permanently Delete'}
             </button>
           </div>
         }
@@ -1562,6 +1735,15 @@ export function RecordingPlayer({
             This will purge the video file from disk and remove its database metadata. This action
             cannot be undone.
           </p>
+          {deleteError && (
+            <div
+              data-testid="delete-recording-error"
+              role="alert"
+              className="mt-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-rose-700 dark:text-rose-300 font-medium"
+            >
+              {deleteError}
+            </div>
+          )}
         </div>
       </Modal>
     </div>

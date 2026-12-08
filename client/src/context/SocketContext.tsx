@@ -4,6 +4,7 @@ import { getSocket, disconnectSocket, reconnectSocket, type SocketLike } from '.
 import { getRealtimeAdapter } from '../lib/realtime';
 import { useAuthStore } from '../store/authStore';
 import { api } from '../lib/api';
+import { invalidateRecordingQueries } from '../utils/recordingCache';
 import { toast as sonnerToast } from '../components/ui/Toast';
 import {
   useNotificationsStore,
@@ -306,6 +307,19 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       void useNotificationsStore.getState().fetchNotifications();
     };
 
+    const onRecordingDeleted = (data: Record<string, unknown>) => {
+      const recordingId = Number(data.recordingId ?? 0);
+      if (!recordingId) return;
+      invalidateRecordingQueries(queryClient, {
+        recordingId,
+        sessionId: typeof data.sessionId === 'number' ? data.sessionId : null,
+        studentId: typeof data.studentId === 'number' ? data.studentId : null,
+        examId: typeof data.examId === 'number' ? data.examId : null,
+        deletedAt: typeof data.deletedAt === 'string' ? data.deletedAt : null,
+        deletedByName: typeof data.deletedByName === 'string' ? data.deletedByName : null,
+      });
+    };
+
     s.on('connect', onConnect);
     s.on('disconnect', onDisconnect);
     s.on('connect_error', onConnectError);
@@ -319,6 +333,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     s.on('session:terminated', onSessionTerminated);
     s.on('exam:submitted', onExamSubmitted);
     s.on('simulator:reset', onSimulatorReset);
+    s.on('recording:deleted', onRecordingDeleted);
 
     const handleOffline = () => {
       setConnectionState('disconnected');
@@ -369,6 +384,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       s.off('session:terminated', onSessionTerminated);
       s.off('exam:submitted', onExamSubmitted);
       s.off('simulator:reset', onSimulatorReset);
+      s.off('recording:deleted', onRecordingDeleted);
       if (resumeUnsub) resumeUnsub();
     };
   }, [token, user, queryClient, pollHealth, measureLatency]);

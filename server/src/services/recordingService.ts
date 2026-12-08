@@ -646,12 +646,92 @@ export async function getRecordingReviewDetails(recordingId: number): Promise<Re
   };
 }
 
+export interface DeleteRecordingResult {
+  deleted: boolean;
+  alreadyDeleted: boolean;
+  recordingId: number;
+  sessionId: number | null;
+  examId: number | null;
+  studentId: number | null;
+  deletedAt: string;
+  deletedByName: string | null;
+}
+
 /**
  * Deletes recording files from storage and database entry (Admin manual delete).
+ * Idempotent: returns alreadyDeleted=true if the recording was already removed.
+ * Blocks deletion (409) if legal_hold is active, session was terminated for cheating,
+ * or confirmed violations exist unless bypassGuards is set (false by default).
  */
-export async function deleteRecording(recordingId: number): Promise<boolean> {
-  const rec = await getRecordingById(recordingId);
-  if (!rec) return false;
+export async function deleteRecording(
+  recordingId: number,
+  options?: { deletedByName?: string | null; bypassGuards?: boolean }
+): Promise<DeleteRecordingResult> {
+  const rows = await queryRows<
+    Array<
+      ExamRecordingRow & {
+        student_id: number;
+        exam_id: number;
+        session_status: string;
+      }
+    >
+  >(
+    `SELECT er.*, es.student_id, es.exam_id, es.status AS session_status
+       FROM Exam_Recordings er
+       JOIN Exam_Sessions es ON es.id = er.session_id
+      WHERE er.recording_id = ?`,
+    [recordingId]
+  );
+
+  const rec = rows[0];
+  const deletedAt = new Date().toISOString();
+  const deletedByName = options?.deletedByName ?? null;
+
+  if (!rec) {
+    return {
+      deleted: true,
+      alreadyDeleted: true,
+      recordingId,
+      sessionId: null,
+      examId: null,
+      studentId: null,
+      deletedAt,
+      deletedByName,
+    };
+  }
+
+  if (!options?.bypassGuards) {
+    if (rec.legal_hold) {
+      throw new AppError(
+        409,
+        'LEGAL_HOLD_ACTIVE',
+        'Cannot delete recording while Legal Hold is active. Release the legal hold first.'
+      );
+    }
+
+    if (rec.session_status === 'TERMINATED_CHEATING') {
+      throw new AppError(
+        409,
+        'SESSION_TERMINATED_CHEATING',
+        'Cannot delete recording for a session terminated due to cheating.'
+      );
+    }
+
+    const confirmedRows = await queryRows<Array<RowDataPacket & { cnt: number }>>(
+      `SELECT COUNT(*) AS cnt
+         FROM Proctoring_Logs
+        WHERE session_id = ?
+          AND proctor_review_status = 'CONFIRMED'`,
+      [rec.session_id]
+    );
+    if (Number(confirmedRows[0]?.cnt ?? 0) > 0) {
+      throw new AppError(
+        409,
+        'CONFIRMED_VIOLATIONS_EXIST',
+        'Cannot delete recording while the session has confirmed violations.'
+      );
+    }
+  }
 
   const adapter = getStorageAdapter();
   if (rec.file_path) {
@@ -663,7 +743,17 @@ export async function deleteRecording(recordingId: number): Promise<boolean> {
   }
 
   await executeSql('DELETE FROM Exam_Recordings WHERE recording_id = ?', [recordingId]);
-  return true;
+
+  return {
+    deleted: true,
+    alreadyDeleted: false,
+    recordingId,
+    sessionId: rec.session_id,
+    examId: rec.exam_id,
+    studentId: rec.student_id,
+    deletedAt,
+    deletedByName,
+  };
 }
 
 /**
@@ -700,8 +790,8 @@ export async function cleanupExpiredRecordings(): Promise<number> {
 
   let deletedCount = 0;
   for (const rec of eligible) {
-    const success = await deleteRecording(rec.recording_id);
-    if (success) deletedCount++;
+    const result = await deleteRecording(rec.recording_id, { bypassGuards: true });
+    if (result.deleted && !result.alreadyDeleted) deletedCount++;
   }
 
   return deletedCount;

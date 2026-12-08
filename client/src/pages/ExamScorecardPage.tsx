@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -43,6 +43,14 @@ export function ExamScorecardPage() {
   // State
   const [selectedSnapshot, setSelectedSnapshot] = useState<string | null>(null);
   const [playerModalOpen, setPlayerModalOpen] = useState(false);
+  const recordingEmptyRef = useRef<HTMLDivElement>(null);
+
+  const handleRecordingDeleted = () => {
+    setPlayerModalOpen(false);
+    requestAnimationFrame(() => {
+      recordingEmptyRef.current?.focus();
+    });
+  };
 
   // Fetch Scorecard
   const { data: scorecard, isLoading, isError, error } = useQuery<ScorecardData>({
@@ -591,13 +599,21 @@ export function ExamScorecardPage() {
               <RecordingPlayer
                 recordingId={recording.recordingId}
                 mode="embedded"
+                onDeleted={handleRecordingDeleted}
               />
             </div>
           </div>
         ) : (
-          <div className="p-6 rounded-2xl border border-border bg-surface shadow-xs flex flex-col items-center justify-center text-center gap-2">
+          <div
+            ref={recordingEmptyRef}
+            tabIndex={-1}
+            data-testid="scorecard-recording-empty"
+            className="p-6 rounded-2xl border border-border bg-surface shadow-xs flex flex-col items-center justify-center text-center gap-2 focus:outline-none"
+          >
             <Video className="w-8 h-8 text-muted-foreground/60 mb-1" />
-            <span className="font-bold text-sm text-foreground">No Video Recording Available</span>
+            <span className="font-bold text-sm text-foreground">
+              {recording.status === 'DELETED' ? 'Recording Deleted' : 'No Video Recording Available'}
+            </span>
             <span className="text-xs text-muted-foreground max-w-md">{recording.message}</span>
           </div>
         )}
@@ -609,6 +625,7 @@ export function ExamScorecardPage() {
           recordingId={recording.recordingId}
           isOpen={playerModalOpen}
           onClose={() => setPlayerModalOpen(false)}
+          onDeleted={handleRecordingDeleted}
           mode="modal"
         />
       )}

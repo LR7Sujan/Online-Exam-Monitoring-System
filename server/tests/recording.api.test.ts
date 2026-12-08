@@ -343,5 +343,53 @@ describe('Webcam Exam Recording & Storage API Tests', () => {
       [delRecId]
     );
     expect(rows.length).toBe(0);
+
+    // Second delete is idempotent (200 alreadyDeleted: true)
+    const secondDelRes = await request(app)
+      .delete(`/api/recordings/${delRecId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(secondDelRes.status).toBe(200);
+    expect(secondDelRes.body.data.deleted).toBe(true);
+    expect(secondDelRes.body.data.alreadyDeleted).toBe(true);
+  });
+
+  it('blocks deletion when legal_hold is active and invalidates signed stream URL after delete', async () => {
+    if (!dbAvailable) return;
+    await executeSql('DELETE FROM Exam_Recordings WHERE session_id = ?', [sessionId]);
+    const relativePath = path.join('recordings', String(testExamId), String(sessionId), 'recording_hold.webm').replace(/\\/g, '/');
+    const adapter = getStorageAdapter();
+    await adapter.put(relativePath, Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02]), { contentType: 'video/webm' });
+
+    const insRes = await executeSql(
+      `INSERT INTO Exam_Recordings (session_id, file_path, mime_type, size_bytes, duration_ms, status, legal_hold, started_at, finished_at, expires_at)
+       VALUES (?, ?, 'video/webm', 6, 5000, 'READY', 1, NOW(), NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY))`,
+      [sessionId, relativePath]
+    );
+    const holdRecId = insRes.insertId;
+
+    const streamUrlRes = await request(app)
+      .get(`/api/recordings/${holdRecId}/stream-url`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(streamUrlRes.status).toBe(200);
+    const signedUrl = streamUrlRes.body.data.streamUrl as string;
+
+    // Blocked while legal_hold = 1
+    const blockedRes = await request(app)
+      .delete(`/api/recordings/${holdRecId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(blockedRes.status).toBe(409);
+    expect(blockedRes.body.error.code).toBe('LEGAL_HOLD_ACTIVE');
+
+    // Release hold and delete
+    await executeSql('UPDATE Exam_Recordings SET legal_hold = 0 WHERE recording_id = ?', [holdRecId]);
+    const okRes = await request(app)
+      .delete(`/api/recordings/${holdRecId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.data.deleted).toBe(true);
+
+    // Old signed stream URL returns 404 immediately
+    const streamAfterDel = await request(app).get(signedUrl);
+    expect(streamAfterDel.status).toBe(404);
   });
 });

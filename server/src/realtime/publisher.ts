@@ -244,3 +244,18 @@ export function emitWarningAcked(
   void adapter.publish(CHANNELS.user(studentId), 'warning:acked', payload);
   void adapter.publish(CHANNELS.session(sessionId), 'warning:acked', payload);
 }
+
+export function emitRecordingDeleted(payload: {
+  recordingId: number;
+  sessionId?: number | null;
+  examId?: number | null;
+  studentId?: number | null;
+  deletedAt: string;
+  deletedByName?: string | null;
+}): void {
+  const adapter = getRealtimeAdapter();
+  void adapter.publish(CHANNELS.PROCTORS, 'recording:deleted', payload);
+  if (payload.sessionId) {
+    void adapter.publish(CHANNELS.session(payload.sessionId), 'recording:deleted', payload);
+  }
+}
