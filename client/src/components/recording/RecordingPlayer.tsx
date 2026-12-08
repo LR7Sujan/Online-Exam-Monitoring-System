@@ -75,6 +75,15 @@ export function RecordingPlayer({
   const [bufferedEnd, setBufferedEnd] = useState<number>(0);
   const [isBuffering, setIsBuffering] = useState<boolean>(false);
   const [hasError, setHasError] = useState<boolean>(false);
+  const [streamError, setStreamError] = useState<{
+    code: string;
+    title: string;
+    message: string;
+    retryable: boolean;
+  } | null>(null);
+  const [signedStreamUrl, setSignedStreamUrl] = useState<string>('');
+  const [streamExpiresAt, setStreamExpiresAt] = useState<string | null>(null);
+  const pendingResumeRef = useRef<{ time: number; shouldPlay: boolean } | null>(null);
   const [showControls, setShowControls] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(true);
@@ -136,12 +145,104 @@ export function RecordingPlayer({
   // Audio track detection
   const hasAudioTrack = Boolean(recording?.has_audio);
 
-  // Stream URL with auth token
+  // Signed short-lived stream URL (10 min expiry, auto-refreshed before expiry)
   const apiBase = import.meta.env.VITE_API_URL ?? '/api';
-  const streamUrl = useMemo(() => {
-    if (!recordingId || !token) return '';
-    return `${apiBase}/recordings/${recordingId}/stream?token=${encodeURIComponent(token)}`;
-  }, [recordingId, token, apiBase]);
+  const backendOrigin = apiBase.replace(/\/api\/?$/, '');
+
+  const fetchSignedStreamUrl = useCallback(
+    async (preservePlayback = false) => {
+      if (!recordingId || !token) return;
+      if (preservePlayback && videoRef.current) {
+        pendingResumeRef.current = {
+          time: videoRef.current.currentTime || 0,
+          shouldPlay: !videoRef.current.paused,
+        };
+      }
+      try {
+        const res = await api.get<{ streamUrl: string; expiresAt: string }>(
+          `/recordings/${recordingId}/stream-url`
+        );
+        const fullUrl = res.streamUrl.startsWith('http')
+          ? res.streamUrl
+          : `${backendOrigin}${res.streamUrl}`;
+        setSignedStreamUrl(fullUrl);
+        setStreamExpiresAt(res.expiresAt);
+        setHasError(false);
+        setStreamError(null);
+      } catch (err: unknown) {
+        const e = err as { code?: string; status?: number; message?: string };
+        if (e?.status === 403 || e?.code === 'FORBIDDEN') {
+          setStreamError({
+            code: 'FORBIDDEN',
+            title: 'You do not have access',
+            message: 'Only authorized proctors and administrators can view recordings.',
+            retryable: false,
+          });
+        } else {
+          setStreamError({
+            code: 'NETWORK_ERROR',
+            title: 'Network error',
+            message: 'Could not authorize the video stream. Check your connection and retry.',
+            retryable: true,
+          });
+        }
+        setHasError(true);
+      }
+    },
+    [recordingId, token, backendOrigin]
+  );
+
+  // Derive terminal non-playable recording states from metadata before rendering <video>
+  const metadataBlockingState = useMemo(() => {
+    if (!recording) return null;
+    if (recording.status === 'RECORDING') {
+      return {
+        code: 'STILL_PROCESSING',
+        title: 'Recording is still processing',
+        message: 'The exam session is still finalizing video chunks.',
+        retryable: false,
+      };
+    }
+    if (
+      recording.expires_at &&
+      new Date(recording.expires_at).getTime() < Date.now() &&
+      !recording.legal_hold
+    ) {
+      return {
+        code: 'EXPIRED',
+        title: 'Recording expired',
+        message: 'This recording has passed its retention window and was removed.',
+        retryable: false,
+      };
+    }
+    if (recording.status === 'FAILED') {
+      return {
+        code: 'FAILED',
+        title: 'This recording could not be saved',
+        message: 'This recording could not be saved (the camera stopped before upload finished).',
+        retryable: false,
+      };
+    }
+    return null;
+  }, [recording]);
+
+  // Fetch initial signed URL when recording is READY
+  useEffect(() => {
+    if (!isOpen || !recordingId || !token || recording?.status !== 'READY') return;
+    void fetchSignedStreamUrl(false);
+  }, [isOpen, recordingId, token, recording?.status, fetchSignedStreamUrl]);
+
+  // Auto-refresh signed URL 60s before expiry without restarting playback
+  useEffect(() => {
+    if (!streamExpiresAt || !isOpen || recording?.status !== 'READY') return;
+    const msUntilRefresh = Math.max(5000, new Date(streamExpiresAt).getTime() - Date.now() - 60_000);
+    const timer = setTimeout(() => {
+      void fetchSignedStreamUrl(true);
+    }, msUntilRefresh);
+    return () => clearTimeout(timer);
+  }, [streamExpiresAt, isOpen, recording?.status, fetchSignedStreamUrl]);
+
+  const streamUrl = signedStreamUrl;
 
   // Format seconds to mm:ss or hh:mm:ss
   const formatTime = useCallback((seconds: number) => {
@@ -432,8 +533,118 @@ export function RecordingPlayer({
         setAspectRatio(`${videoRef.current.videoWidth} / ${videoRef.current.videoHeight}`);
       }
       videoRef.current.playbackRate = playbackSpeed;
+      if (pendingResumeRef.current) {
+        const { time, shouldPlay } = pendingResumeRef.current;
+        pendingResumeRef.current = null;
+        if (time > 0) {
+          videoRef.current.currentTime = time;
+          setCurrentTime(time);
+        }
+        if (shouldPlay) {
+          videoRef.current.play().catch(() => {});
+        }
+      }
     }
   };
+
+  const handleVideoError = useCallback(async () => {
+    setIsBuffering(false);
+    const mediaErrCode = videoRef.current?.error?.code;
+
+    // Probe stream endpoint to get exact JSON error reason (FILE_MISSING, UNSUPPORTED_FORMAT, EXPIRED_STREAM_URL, etc.)
+    if (streamUrl) {
+      try {
+        const probe = await fetch(streamUrl, { method: 'GET', headers: { Range: 'bytes=0-0' } });
+        if (!probe.ok) {
+          const body = (await probe.json().catch(() => null)) as {
+            error?: { code?: string; message?: string };
+          } | null;
+          const errCode = body?.error?.code || `HTTP_${probe.status}`;
+
+          if (errCode === 'EXPIRED_STREAM_URL') {
+            await fetchSignedStreamUrl(true);
+            return;
+          }
+          if (errCode === 'FILE_MISSING' || errCode === 'FILE_NOT_FOUND') {
+            setStreamError({
+              code: 'FILE_MISSING',
+              title: 'Recording file is missing',
+              message: body?.error?.message || 'Recording file is missing from storage.',
+              retryable: false,
+            });
+            setHasError(true);
+            return;
+          }
+          if (errCode === 'STILL_PROCESSING') {
+            setStreamError({
+              code: 'STILL_PROCESSING',
+              title: 'Recording is still processing',
+              message: body?.error?.message || 'Recording is still processing.',
+              retryable: false,
+            });
+            setHasError(true);
+            return;
+          }
+          if (errCode === 'EXPIRED') {
+            setStreamError({
+              code: 'EXPIRED',
+              title: 'Recording expired',
+              message: body?.error?.message || 'Recording has expired.',
+              retryable: false,
+            });
+            setHasError(true);
+            return;
+          }
+          if (errCode === 'FORBIDDEN' || probe.status === 403) {
+            setStreamError({
+              code: 'FORBIDDEN',
+              title: 'You do not have access',
+              message: body?.error?.message || 'You do not have access to this recording.',
+              retryable: false,
+            });
+            setHasError(true);
+            return;
+          }
+          if (errCode === 'UNSUPPORTED_FORMAT') {
+            setStreamError({
+              code: 'UNSUPPORTED_FORMAT',
+              title: 'Recording file is corrupted or unsupported',
+              message: body?.error?.message || 'Recording file is corrupted or missing its WebM header.',
+              retryable: false,
+            });
+            setHasError(true);
+            return;
+          }
+        }
+      } catch {
+        setStreamError({
+          code: 'NETWORK_ERROR',
+          title: 'Network error',
+          message: 'The video stream or network connection encountered an interruption.',
+          retryable: true,
+        });
+        setHasError(true);
+        return;
+      }
+    }
+
+    if (mediaErrCode === 4 || mediaErrCode === 3) {
+      setStreamError({
+        code: 'UNSUPPORTED_FORMAT',
+        title: 'Recording file is corrupted or unsupported',
+        message: 'The browser could not decode this WebM recording file.',
+        retryable: false,
+      });
+    } else {
+      setStreamError({
+        code: 'NETWORK_ERROR',
+        title: 'Network error',
+        message: 'The video stream or network connection encountered an interruption.',
+        retryable: true,
+      });
+    }
+    setHasError(true);
+  }, [streamUrl, fetchSignedStreamUrl]);
 
   const handleTimeUpdate = () => {
     if (!videoRef.current || isScrubbing) return;
@@ -642,30 +853,61 @@ export function RecordingPlayer({
                 maxHeight: isFullscreen ? 'calc(100vh - 120px)' : '680px',
               }}
             >
-              <video
-                ref={videoRef}
-                data-testid="review-video-element"
-                src={streamUrl}
-                playsInline
-                preload="metadata"
-                onClick={togglePlayPause}
-                onLoadedMetadata={handleLoadedMetadata}
-                onTimeUpdate={handleTimeUpdate}
-                onProgress={handleProgress}
-                onPlay={handlePlay}
-                onPause={handlePause}
-                onWaiting={() => setIsBuffering(true)}
-                onPlaying={() => setIsBuffering(false)}
-                onError={() => {
-                  setHasError(true);
-                  setIsBuffering(false);
-                }}
-                className="w-full h-full object-contain cursor-pointer"
-              />
+              {metadataBlockingState || streamError?.code === 'FILE_MISSING' ? (
+                <div
+                  data-testid="recording-unavailable-state"
+                  className="absolute inset-0 flex items-center justify-center bg-black/85 p-6"
+                >
+                  <div className="max-w-sm text-center space-y-3 p-5 rounded-2xl border border-border bg-surface">
+                    <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
+                    <p className="text-xs font-bold text-foreground">
+                      {(metadataBlockingState ?? streamError)?.title}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {(metadataBlockingState ?? streamError)?.message}
+                    </p>
+                    {session?.startedAt && (
+                      <p className="text-[10px] font-mono text-muted-foreground">
+                        Recorded: {new Date(session.startedAt).toLocaleString()}
+                      </p>
+                    )}
+                    {(metadataBlockingState ?? streamError)?.code === 'STILL_PROCESSING' && (
+                      <NeonButton
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                        onClick={() => void reviewQuery.refetch()}
+                      >
+                        Refresh Status
+                      </NeonButton>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <video
+                  ref={videoRef}
+                  data-testid="review-video-element"
+                  src={streamUrl || undefined}
+                  playsInline
+                  preload="metadata"
+                  onClick={togglePlayPause}
+                  onLoadedMetadata={handleLoadedMetadata}
+                  onTimeUpdate={handleTimeUpdate}
+                  onProgress={handleProgress}
+                  onPlay={handlePlay}
+                  onPause={handlePause}
+                  onWaiting={() => setIsBuffering(true)}
+                  onPlaying={() => setIsBuffering(false)}
+                  onError={() => {
+                    void handleVideoError();
+                  }}
+                  className="w-full h-full object-contain cursor-pointer"
+                />
+              )}
 
               {/* Big Center Play Button when paused */}
               <AnimatePresence>
-                {!isPlaying && !isBuffering && !hasError && (
+                {!metadataBlockingState && !isPlaying && !isBuffering && !hasError && streamUrl && (
                   <motion.button
                     initial={{ opacity: 0, scale: 0.8 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -682,7 +924,7 @@ export function RecordingPlayer({
               </AnimatePresence>
 
               {/* Loading Spinner */}
-              {isBuffering && !hasError && (
+              {!metadataBlockingState && isBuffering && !hasError && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-xs pointer-events-none">
                   <div className="flex flex-col items-center gap-2">
                     <RefreshCw className="w-8 h-8 text-brand animate-spin" />
@@ -691,30 +933,32 @@ export function RecordingPlayer({
                 </div>
               )}
 
-              {/* Error State with Retry */}
-              {hasError && (
+              {/* Error State (Retry only for network errors) */}
+              {!metadataBlockingState && hasError && streamError?.code !== 'FILE_MISSING' && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-4">
                   <div className="max-w-sm text-center space-y-3 p-5 rounded-2xl border border-rose-500/40 bg-surface">
                     <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
                     <p className="text-xs font-bold text-foreground">
-                      Unable to stream recording
+                      {streamError?.title || 'Network error'}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      The video stream or network connection encountered an interruption.
+                      {streamError?.message ||
+                        'The video stream or network connection encountered an interruption.'}
                     </p>
-                    <NeonButton
-                      variant="primary"
-                      size="sm"
-                      leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                      onClick={() => {
-                        setHasError(false);
-                        if (videoRef.current) {
-                          videoRef.current.load();
-                        }
-                      }}
-                    >
-                      Retry Stream
-                    </NeonButton>
+                    {streamError?.retryable && (
+                      <NeonButton
+                        variant="primary"
+                        size="sm"
+                        leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                        onClick={() => {
+                          setHasError(false);
+                          setStreamError(null);
+                          void fetchSignedStreamUrl(true);
+                        }}
+                      >
+                        Retry Stream
+                      </NeonButton>
+                    )}
                   </div>
                 </div>
               )}

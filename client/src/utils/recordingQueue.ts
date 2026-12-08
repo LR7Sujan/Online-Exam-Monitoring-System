@@ -129,11 +129,12 @@ export async function flushAllChunks(sessionId: number, token: string): Promise<
     const success = await uploadChunkItem(chunk, token);
     if (success) {
       uploadedCount++;
-      // Mark as UPLOADED or delete from DB
+      // Keep chunk in IndexedDB marked UPLOADED so final assembly has Chunk 0 (EBML header) + all chunks;
+      // clearSessionChunks(sessionId) cleans them up only after final upload/finish succeeds.
       await new Promise<void>((resolve) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        if (chunk.id) store.delete(chunk.id);
+        store.put({ ...chunk, status: 'UPLOADED' as const });
         tx.oncomplete = () => resolve();
       });
     } else {

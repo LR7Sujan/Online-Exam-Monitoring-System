@@ -52,7 +52,20 @@ export function createApp() {
   // Trust reverse proxy (Railway, Render, Vercel Edge, AWS ALB) for accurate client IP detection via X-Forwarded-For
   app.set('trust proxy', 1);
 
-  app.use(compression());
+  app.use(
+    compression({
+      filter: (req, res) => {
+        if (req.path.includes('/recordings/') && req.path.endsWith('/stream')) {
+          return false;
+        }
+        const ct = res.getHeader('Content-Type');
+        if (typeof ct === 'string' && ct.startsWith('video/')) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    })
+  );
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },

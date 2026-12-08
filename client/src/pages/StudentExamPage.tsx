@@ -737,10 +737,12 @@ export function StudentExamPage() {
     return () => {
       setTimeout(() => {
         if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/student/session/')) {
-          mediaSession.stopAll();
-          if (typeof document !== 'undefined' && document.fullscreenElement) {
-            document.exitFullscreen().catch(() => {});
-          }
+          void flushAndFinishRef.current().finally(() => {
+            mediaSession.stopAll();
+            if (typeof document !== 'undefined' && document.fullscreenElement) {
+              document.exitFullscreen().catch(() => {});
+            }
+          });
         }
       }, 0);
     };

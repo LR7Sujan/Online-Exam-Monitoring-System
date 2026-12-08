@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import type { RowDataPacket } from 'mysql2/promise';
 import { executeSql, queryRows } from '../config/db.js';
@@ -5,6 +6,7 @@ import { env } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 import { generateSignedSnapshotUrl } from './snapshotSigner.js';
 import { getStorageAdapter, resolveStorageKey } from '../storage/index.js';
+import { fixWebmDurationAndCues, isValidWebmHeader } from '../utils/webmFixer.js';
 
 export interface ExamRecordingRow extends RowDataPacket {
   recording_id: number;
@@ -230,7 +232,16 @@ export async function saveCompleteRecording(params: {
 
   const relativeFinalPath = resolveStorageKey(`recordings/${examId}/${sessionId}/recording.webm`);
   const adapter = getStorageAdapter();
-  await adapter.put(relativeFinalPath, buffer, { contentType: 'video/webm' });
+
+  const fixed = isValidWebmHeader(buffer)
+    ? fixWebmDurationAndCues(buffer, durationMs)
+    : { buffer, modified: false, inspection: { durationMs: null } };
+  const outputBuffer = fixed.buffer;
+  const resolvedDurationMs = fixed.inspection.durationMs && fixed.inspection.durationMs > 0
+    ? fixed.inspection.durationMs
+    : durationMs;
+
+  await adapter.put(relativeFinalPath, outputBuffer, { contentType: 'video/webm' });
 
   // Clean up any temporary chunks from storage
   const chunksPrefix = resolveStorageKey(`recordings/${examId}/${sessionId}/chunks/`);
@@ -249,7 +260,7 @@ export async function saveCompleteRecording(params: {
        finished_at = NOW(),
        expires_at = VALUES(expires_at),
        updated_at = NOW()`,
-    [sessionId, relativeFinalPath, buffer.length, durationMs, retentionDays]
+    [sessionId, relativeFinalPath, outputBuffer.length, resolvedDurationMs, retentionDays]
   );
 
   const rows = await queryRows<ExamRecordingRow[]>(
@@ -328,14 +339,21 @@ export async function finishRecording(params: {
     chunkBuffers.push(Buffer.concat(parts));
   }
 
-  const finalBuffer = Buffer.concat(chunkBuffers);
+  const rawBuffer = Buffer.concat(chunkBuffers);
+  const durationMs = clientDurationMs || chunkItems.length * 10000;
+  const fixed = isValidWebmHeader(rawBuffer)
+    ? fixWebmDurationAndCues(rawBuffer, durationMs)
+    : { buffer: rawBuffer, modified: false, inspection: { durationMs: null } };
+  const finalBuffer = fixed.buffer;
   await adapter.put(relativeFinalPath, finalBuffer, { contentType: 'video/webm' });
 
   // Clean up chunk objects from storage
   await adapter.deletePrefix(chunksPrefix).catch(() => {});
 
   const sizeBytes = finalBuffer.length;
-  const durationMs = clientDurationMs || chunkItems.length * 10000;
+  const finalDurationMs = fixed.inspection.durationMs && fixed.inspection.durationMs > 0
+    ? fixed.inspection.durationMs
+    : durationMs;
   const retentionDays = env.RECORDING_RETENTION_DAYS ?? 30;
 
   await executeSql(
@@ -348,7 +366,7 @@ export async function finishRecording(params: {
             finished_at = NOW(),
             expires_at = DATE_ADD(NOW(), INTERVAL ? DAY)
       WHERE session_id = ?`,
-    [relativeFinalPath, sizeBytes, durationMs, retentionDays, sessionId]
+    [relativeFinalPath, sizeBytes, finalDurationMs, retentionDays, sessionId]
   );
 
   const rows = await queryRows<ExamRecordingRow[]>(
@@ -367,6 +385,53 @@ export async function getRecordingById(recordingId: number): Promise<ExamRecordi
     [recordingId]
   );
   return rows[0] ?? null;
+}
+
+export function signRecordingStreamUrl(
+  recordingId: number,
+  userId: number,
+  role: string,
+  expiresInSeconds = 600
+): { streamUrl: string; expiresAt: string } {
+  const expires = Math.floor(Date.now() / 1000) + expiresInSeconds;
+  const payload = `rec:${recordingId}:${userId}:${role}:${expires}`;
+  const sig = crypto.createHmac('sha256', env.JWT_SECRET).update(payload).digest('hex');
+  const qs = new URLSearchParams({
+    expires: String(expires),
+    uid: String(userId),
+    role,
+    sig,
+  });
+  return {
+    streamUrl: `/api/recordings/${recordingId}/stream?${qs.toString()}`,
+    expiresAt: new Date(expires * 1000).toISOString(),
+  };
+}
+
+export function verifyRecordingStreamSignature(
+  recordingId: number,
+  query: { expires?: string; uid?: string; role?: string; sig?: string }
+): { valid: true; userId: number; role: string } | { valid: false; code: string; message: string } {
+  const { expires, uid, role, sig } = query;
+  if (!expires || !uid || !role || !sig) {
+    return { valid: false, code: 'INVALID_STREAM_SIGNATURE', message: 'Missing signed stream parameters.' };
+  }
+  const expNum = Number(expires);
+  const userId = Number(uid);
+  if (!Number.isFinite(expNum) || !Number.isFinite(userId) || expNum <= 0) {
+    return { valid: false, code: 'INVALID_STREAM_SIGNATURE', message: 'Malformed signed stream parameters.' };
+  }
+  if (Math.floor(Date.now() / 1000) > expNum) {
+    return { valid: false, code: 'EXPIRED_STREAM_URL', message: 'Signed recording stream URL has expired.' };
+  }
+  const payload = `rec:${recordingId}:${userId}:${role}:${expNum}`;
+  const expectedSig = crypto.createHmac('sha256', env.JWT_SECRET).update(payload).digest('hex');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return { valid: false, code: 'INVALID_STREAM_SIGNATURE', message: 'Invalid recording stream signature.' };
+  }
+  return { valid: true, userId, role };
 }
 
 /**

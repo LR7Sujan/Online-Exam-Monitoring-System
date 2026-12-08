@@ -161,13 +161,22 @@ export function useExamRecorder({
       setRecorderError(err instanceof Error ? err.message : 'Failed to start recorder');
     }
 
+    // Also flush any queued chunks when browser regains connectivity
+    const handleOnline = () => {
+      if (token && !isFinishedRef.current) {
+        void flushAllChunks(sessionId, token);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+
     return () => {
+      window.removeEventListener('online', handleOnline);
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
     };
-  }, [isEnabled, isExamRunning, stream, recordAudio, getSupportedMimeType, handleChunkData]);
+  }, [isEnabled, isExamRunning, stream, recordAudio, getSupportedMimeType, handleChunkData, sessionId, token]);
 
   // Flush and finish recording
   const flushAndFinish = useCallback(async (): Promise<boolean> => {
@@ -200,8 +209,8 @@ export function useExamRecorder({
     }
     setIsRecording(false);
 
-    // Wait a brief moment for any pending ondataavailable event to write to IndexedDB
-    await new Promise((r) => setTimeout(r, 200));
+    // Wait for any pending ondataavailable event to write the final chunk to IndexedDB
+    await new Promise((r) => setTimeout(r, 350));
 
     // Option (b): Assembles complete WebM from IndexedDB chunks and uploads directly to storage
     try {
@@ -210,22 +219,32 @@ export function useExamRecorder({
       const allBlobs = await getAllSessionChunkBlobs(sessionId);
       if (allBlobs.length > 0) {
         const completeBlob = new Blob(allBlobs, { type: 'video/webm' });
-        const uploadRes = await fetch(
-          `/api/sessions/${sessionId}/recording/upload?durationMs=${durationMs}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'video/webm',
-              Authorization: `Bearer ${token}`,
-              'x-duration-ms': String(durationMs),
-            },
-            body: completeBlob,
-          }
-        );
+        const headBytes = new Uint8Array(await completeBlob.slice(0, 4).arrayBuffer());
+        const hasEbml =
+          headBytes.length >= 4 &&
+          headBytes[0] === 0x1a &&
+          headBytes[1] === 0x45 &&
+          headBytes[2] === 0xdf &&
+          headBytes[3] === 0xa3;
 
-        if (uploadRes.ok) {
-          await clearSessionChunks(sessionId);
-          return true;
+        if (hasEbml) {
+          const uploadRes = await fetch(
+            `/api/sessions/${sessionId}/recording/upload?durationMs=${durationMs}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'video/webm',
+                Authorization: `Bearer ${token}`,
+                'x-duration-ms': String(durationMs),
+              },
+              body: completeBlob,
+            }
+          );
+
+          if (uploadRes.ok) {
+            await clearSessionChunks(sessionId);
+            return true;
+          }
         }
       }
 
