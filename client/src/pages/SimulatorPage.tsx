@@ -23,6 +23,7 @@ import { GlassCard } from '../components/ui/GlassCard';
 import { NeonButton } from '../components/ui/NeonButton';
 import { StatusPill } from '../components/ui/StatusPill';
 import { TrustRing } from '../components/ui/TrustRing';
+import { QuantityStepperInput } from '../components/ui/QuantityStepperInput';
 import { LiveDot } from '../components/ui/LiveDot';
 import { Modal } from '../components/ui/Modal';
 import { toast } from 'sonner';
@@ -618,13 +619,21 @@ export const SimulatorPage: React.FC = () => {
             </select>
           </div>
 
-          {/* Student Count Slider */}
+          {/* Student Count Slider + Stepper */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono">
+            <div className="flex items-center justify-between gap-2 text-xs font-mono">
               <span className="text-muted-foreground">CANDIDATES (N)</span>
-              <span className="text-brand font-bold px-2 py-0.5 rounded bg-brand/10 border border-brand/30">
-                {studentCount} Students
-              </span>
+              <QuantityStepperInput
+                value={studentCount}
+                min={1}
+                max={60}
+                step={1}
+                size="sm"
+                disabled={isRunning}
+                widthClassName="max-w-[7.25rem]"
+                ariaLabel="Simulator candidate count"
+                onChange={setStudentCount}
+              />
             </div>
             <input
               type="range"
@@ -643,13 +652,22 @@ export const SimulatorPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Speed Multiplier Slider */}
+          {/* Speed Multiplier Slider + Stepper */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono">
+            <div className="flex items-center justify-between gap-2 text-xs font-mono">
               <span className="text-muted-foreground">SPEED MULTIPLIER</span>
-              <span className="text-emerald-700 dark:text-emerald-400 font-bold px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30">
-                {speed.toFixed(1)}x Velocity
-              </span>
+              <QuantityStepperInput
+                value={speed}
+                min={0.5}
+                max={5.0}
+                step={0.5}
+                precision={1}
+                size="sm"
+                disabled={isRunning}
+                widthClassName="max-w-[7.25rem]"
+                ariaLabel="Simulator speed multiplier"
+                onChange={setSpeed}
+              />
             </div>
             <input
               type="range"

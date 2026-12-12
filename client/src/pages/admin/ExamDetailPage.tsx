@@ -32,6 +32,7 @@ import { api } from '../../lib/api';
 import { Modal } from '../../components/ui/Modal';
 import { NeonButton } from '../../components/ui/NeonButton';
 import { SkeletonCard } from '../../components/ui/Skeleton';
+import { QuantityStepperInput } from '../../components/ui/QuantityStepperInput';
 import { ErrorState, EmptyState } from '../../components/ui/EmptyState';
 import { toast } from 'sonner';
 import {
@@ -903,23 +904,21 @@ export function ExamDetailPage() {
                   </label>
                   {isEditingParams && !isPublished ? (
                     <>
-                      <input
-                        type="number"
+                      <QuantityStepperInput
+                        value={durationMinutes}
                         min={1}
                         max={600}
-                        value={durationMinutes}
-                        onChange={(e) => {
-                          setDurationMinutes(parseInt(e.target.value, 10) || 1);
+                        size="sm"
+                        align="start"
+                        widthClassName="max-w-[10.5rem]"
+                        ariaLabel="Exam duration in minutes"
+                        error={errors.durationMinutes}
+                        onChange={(val) => {
+                          setDurationMinutes(val);
                           if (errors.durationMinutes)
                             setErrors((prev) => ({ ...prev, durationMinutes: '' }));
                         }}
-                        className={`w-full rounded-xl border bg-background p-2.5 text-xs text-foreground font-mono focus:outline-none ${
-                          errors.durationMinutes ? 'border-rose-500' : 'border-border focus:border-brand'
-                        }`}
                       />
-                      {errors.durationMinutes && (
-                        <p className="text-rose-500 text-[11px] mt-1">{errors.durationMinutes}</p>
-                      )}
                     </>
                   ) : (
                     <p className="text-foreground font-bold">{exam.duration_minutes} minutes</p>
@@ -932,23 +931,21 @@ export function ExamDetailPage() {
                   </label>
                   {isEditingParams && !isPublished ? (
                     <>
-                      <input
-                        type="number"
+                      <QuantityStepperInput
+                        value={minTrustScore}
                         min={0}
                         max={100}
-                        value={minTrustScore}
-                        onChange={(e) => {
-                          setMinTrustScore(parseInt(e.target.value, 10) || 0);
+                        size="sm"
+                        align="start"
+                        widthClassName="max-w-[10.5rem]"
+                        ariaLabel="Minimum trust threshold percentage"
+                        error={errors.minTrustScore}
+                        onChange={(val) => {
+                          setMinTrustScore(val);
                           if (errors.minTrustScore)
                             setErrors((prev) => ({ ...prev, minTrustScore: '' }));
                         }}
-                        className={`w-full rounded-xl border bg-background p-2.5 text-xs text-foreground font-mono focus:outline-none ${
-                          errors.minTrustScore ? 'border-rose-500' : 'border-border focus:border-brand'
-                        }`}
                       />
-                      {errors.minTrustScore && (
-                        <p className="text-rose-500 text-[11px] mt-1">{errors.minTrustScore}</p>
-                      )}
                     </>
                   ) : (
                     <p className="text-rose-500 font-bold">{exam.min_trust_score}%</p>
@@ -961,23 +958,21 @@ export function ExamDetailPage() {
                   </label>
                   {isEditingParams && !isPublished ? (
                     <>
-                      <input
-                        type="number"
+                      <QuantityStepperInput
+                        value={maxExtensionMins}
                         min={0}
                         max={120}
-                        value={maxExtensionMins}
-                        onChange={(e) => {
-                          setMaxExtensionMins(parseInt(e.target.value, 10) || 0);
+                        size="sm"
+                        align="start"
+                        widthClassName="max-w-[10.5rem]"
+                        ariaLabel="Maximum extra time in minutes"
+                        error={errors.maxExtensionMins}
+                        onChange={(val) => {
+                          setMaxExtensionMins(val);
                           if (errors.maxExtensionMins)
                             setErrors((prev) => ({ ...prev, maxExtensionMins: '' }));
                         }}
-                        className={`w-full rounded-xl border bg-background p-2.5 text-xs text-foreground font-mono focus:outline-none ${
-                          errors.maxExtensionMins ? 'border-rose-500' : 'border-border focus:border-brand'
-                        }`}
                       />
-                      {errors.maxExtensionMins && (
-                        <p className="text-rose-500 text-[11px] mt-1">{errors.maxExtensionMins}</p>
-                      )}
                     </>
                   ) : (
                     <p className="text-foreground font-bold">
@@ -1343,33 +1338,35 @@ export function ExamDetailPage() {
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-1.5">
                       <span className="text-muted-foreground font-semibold">Marks:</span>
-                      <input
-                        type="number"
+                      <QuantityStepperInput
+                        value={qMarks}
                         min={1}
                         max={50}
-                        value={qMarks}
-                        onChange={(e) => {
-                          setQMarks(parseInt(e.target.value, 10) || 1);
+                        size="sm"
+                        widthClassName="max-w-[7.25rem]"
+                        ariaLabel="Question marks"
+                        onChange={(val) => {
+                          setQMarks(val);
                           if (qError) setQError(null);
                         }}
-                        className="w-16 rounded-lg border border-border bg-background p-1.5 text-center text-xs text-foreground font-mono focus:border-brand focus:outline-none"
                       />
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-muted-foreground font-semibold">Negative:</span>
-                      <input
-                        type="number"
+                      <QuantityStepperInput
+                        value={qNegativeMarks}
                         min={0}
                         max={50}
-                        value={qNegativeMarks}
-                        onChange={(e) => {
-                          setQNegativeMarks(parseInt(e.target.value, 10) || 0);
+                        size="sm"
+                        widthClassName="max-w-[7.25rem]"
+                        ariaLabel="Negative marks"
+                        onChange={(val) => {
+                          setQNegativeMarks(val);
                           if (qError) setQError(null);
                         }}
-                        className="w-16 rounded-lg border border-border bg-background p-1.5 text-center text-xs text-foreground font-mono focus:border-brand focus:outline-none"
                       />
                     </div>
                   </div>

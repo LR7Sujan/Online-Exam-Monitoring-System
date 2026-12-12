@@ -22,6 +22,7 @@ import { SeverityBadge } from '../ui/SeverityBadge';
 import { TrustRing } from '../ui/TrustRing';
 import { Skeleton } from '../ui/Skeleton';
 import { ErrorState } from '../ui/EmptyState';
+import { QuantityStepperInput } from '../ui/QuantityStepperInput';
 import { api } from '../../lib/api';
 import type { ViolationType } from '../../types/domain';
 
@@ -300,13 +301,14 @@ export function ViolationRulesManager() {
 
                       <td className="p-3 text-center">
                         <div className="flex items-center justify-center gap-1.5">
-                          <input
-                            type="number"
+                          <QuantityStepperInput
+                            value={currentPenalty}
                             min={1}
                             max={100}
-                            value={currentPenalty}
-                            onChange={(e) => handleWeightChange(vt.id, Number(e.target.value))}
-                            className="w-16 rounded-lg border border-border bg-background p-1.5 text-center text-xs text-foreground font-bold font-mono focus:border-brand focus:ring-1 focus:ring-brand focus:outline-none"
+                            size="sm"
+                            widthClassName="max-w-[7.25rem]"
+                            ariaLabel={`${vt.label || vt.code} penalty points`}
+                            onChange={(val) => handleWeightChange(vt.id, val)}
                           />
                           <span className="text-muted-foreground text-[10px]">pts</span>
                         </div>

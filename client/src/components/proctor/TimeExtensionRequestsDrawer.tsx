@@ -14,6 +14,7 @@ import { api } from '../../lib/api';
 import { playPingSound } from '../../utils/audioAlert';
 import { NeonButton } from '../ui/NeonButton';
 import { Modal } from '../ui/Modal';
+import { QuantityStepperInput } from '../ui/QuantityStepperInput';
 import type { TimeExtensionRequest } from '../../types/domain';
 
 interface TimeExtensionRequestsDrawerProps {
@@ -239,18 +240,19 @@ export function TimeExtensionRequestsDrawer({
                             <span className="font-bold text-brand">{customMins}m</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <input
-                              type="number"
+                            <QuantityStepperInput
+                              value={customMins}
                               min={1}
                               max={req.max_extension_mins ?? 30}
-                              value={customMins}
-                              onChange={(e) =>
+                              size="sm"
+                              widthClassName="max-w-[7.25rem]"
+                              ariaLabel="Custom minutes to grant"
+                              onChange={(val) =>
                                 setCustomMinutesMap((prev) => ({
                                   ...prev,
-                                  [req.request_id]: Math.max(1, parseInt(e.target.value, 10) || 1),
+                                  [req.request_id]: val,
                                 }))
                               }
-                              className="w-20 rounded-lg border border-border bg-surface p-1.5 text-xs text-foreground font-mono focus:border-brand focus:outline-none text-center"
                             />
                             <div className="flex items-center gap-1 flex-1">
                               {[5, 10, 15, 20].map((preset) => (

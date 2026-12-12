@@ -9,6 +9,7 @@ import {
   Switch,
   SunMoonSwitch,
   ThemeSunMoonSwitch,
+  QuantityStepperInput,
   ProgressBar,
   Pagination,
   SkeletonCard,
@@ -20,6 +21,8 @@ export function InputsSection() {
   const [email, setEmail] = useState('proctor@proctoriq.io');
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('PROCTOR');
+  const [stepperQty, setStepperQty] = useState(30);
+  const [stepperDecimal, setStepperDecimal] = useState(1.5);
   const [checked, setChecked] = useState(true);
   const [enabled, setEnabled] = useState(true);
   const [page, setPage] = useState(1);
@@ -138,6 +141,44 @@ export function InputsSection() {
             <SunMoonSwitch checked={true} onChange={() => {}} ariaLabel="Dark preview" />
             <span className="text-xs text-muted-foreground">Dark State</span>
           </div>
+        </div>
+      </ComponentPreview>
+
+      <ComponentPreview
+        id="quantity-stepper-input"
+        title="Quantity / Numeric Stepper Input"
+        description="Accessible numeric stepper input (from Uiverse.io by PriyanshuGupta28) supporting direct typing, increment/decrement buttons, min/max bounds, decimal precision, keyboard ArrowUp/ArrowDown, and dynamic accent focus rings."
+        badge="Numeric"
+        code={`<QuantityStepperInput label="Exam Duration (mins)" value={qty} min={1} max={600} onChange={setQty} />`}
+      >
+        <div className="flex flex-wrap items-start gap-8 py-2">
+          <QuantityStepperInput
+            label="Exam Duration (mins)"
+            helperText="Integer range 1–600"
+            value={stepperQty}
+            min={1}
+            max={600}
+            onChange={setStepperQty}
+          />
+          <QuantityStepperInput
+            label="Speed Multiplier"
+            helperText="Decimal precision (0.5x step)"
+            value={stepperDecimal}
+            min={0.5}
+            max={5.0}
+            step={0.5}
+            precision={1}
+            onChange={setStepperDecimal}
+          />
+          <QuantityStepperInput
+            label="Locked / Disabled"
+            helperText="Read-only limit reached"
+            value={100}
+            min={0}
+            max={100}
+            disabled
+            onChange={() => {}}
+          />
         </div>
       </ComponentPreview>
     </SectionDocPage>

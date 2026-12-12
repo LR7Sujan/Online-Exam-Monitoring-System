@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { NeonButton } from '../ui/NeonButton';
+import { QuantityStepperInput } from '../ui/QuantityStepperInput';
 import { api } from '../../lib/api';
 import type { AnswerOption, ExamItem } from '../../types/domain';
 
@@ -990,20 +991,18 @@ export function ExamWizardModal({
                 >
                   DURATION (MINUTES) *
                 </label>
-                <input
+                <QuantityStepperInput
                   id="exam-wizard-duration"
-                  type="number"
+                  value={durationMinutes}
                   min={1}
                   max={600}
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  onBlur={() => setTouched((prev) => ({ ...prev, durationMinutes: true }))}
-                  aria-invalid={Boolean(touched.durationMinutes && step1Errors.durationMinutes)}
-                  className={`w-full sm:w-48 rounded-xl border bg-background p-3 text-sm text-foreground focus:outline-none font-mono transition-colors ${
-                    touched.durationMinutes && step1Errors.durationMinutes
-                      ? 'border-rose-500 ring-1 ring-rose-500/40 focus:border-rose-500'
-                      : 'border-border focus:border-brand focus:ring-1 focus:ring-brand'
-                  }`}
+                  align="start"
+                  widthClassName="max-w-[11rem]"
+                  ariaLabel="Exam duration in minutes"
+                  onChange={(val) => {
+                    setDurationMinutes(val);
+                    setTouched((prev) => ({ ...prev, durationMinutes: true }));
+                  }}
                 />
                 {touched.durationMinutes && step1Errors.durationMinutes && (
                   <p className="text-xs font-mono text-rose-500 mt-1 flex items-center gap-1" role="alert">
@@ -1193,17 +1192,18 @@ export function ExamWizardModal({
                   ))}
                   <div className="flex items-center gap-2 ml-auto">
                     <span className="text-xs font-mono text-muted-foreground">Custom:</span>
-                    <input
+                    <QuantityStepperInput
                       id="exam-wizard-max-extension"
-                      type="number"
+                      value={maxExtensionMins}
                       min={0}
                       max={120}
-                      value={maxExtensionMins}
-                      onChange={(e) => {
-                        setMaxExtensionMins(Number(e.target.value));
+                      size="sm"
+                      widthClassName="max-w-[7.5rem]"
+                      ariaLabel="Custom maximum extra time in minutes"
+                      onChange={(val) => {
+                        setMaxExtensionMins(val);
                         setTouched((prev) => ({ ...prev, maxExtensionMins: true }));
                       }}
-                      className="w-20 rounded-lg border border-border bg-background p-1.5 text-xs text-foreground font-mono focus:outline-none focus:border-brand"
                     />
                   </div>
                 </div>
@@ -1665,13 +1665,14 @@ export function ExamWizardModal({
 
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs text-muted-foreground">Marks:</span>
-                      <input
-                        type="number"
+                      <QuantityStepperInput
+                        value={newMarks}
                         min={1}
                         max={20}
-                        value={newMarks}
-                        onChange={(e) => setNewMarks(Number(e.target.value))}
-                        className="w-14 rounded border border-border bg-background p-1 text-center text-xs text-foreground font-mono focus:border-brand focus:outline-none"
+                        size="sm"
+                        widthClassName="max-w-[7rem]"
+                        ariaLabel="New question marks"
+                        onChange={setNewMarks}
                       />
                       <NeonButton
                         variant="primary"

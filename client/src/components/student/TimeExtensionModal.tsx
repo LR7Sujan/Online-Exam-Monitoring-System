@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Clock, Send, ShieldAlert, XCircle } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { NeonButton } from '../ui/NeonButton';
+import { QuantityStepperInput } from '../ui/QuantityStepperInput';
 import { ApiClientError } from '../../lib/api';
 import type { TimeExtensionRequest } from '../../types/domain';
 
@@ -276,13 +277,14 @@ export function TimeExtensionModal({
                     ))}
                   <div className="flex items-center gap-1.5 ml-auto">
                     <span className="text-xs font-mono text-muted-foreground">Custom:</span>
-                    <input
-                      type="number"
+                    <QuantityStepperInput
+                      value={requestedMinutes}
                       min={1}
                       max={maxExtensionMins}
-                      value={requestedMinutes}
-                      onChange={(e) => setRequestedMinutes(parseInt(e.target.value, 10) || 1)}
-                      className="w-16 rounded-xl border border-border bg-background p-1.5 text-xs text-foreground font-mono focus:border-brand focus:outline-none text-center"
+                      size="sm"
+                      widthClassName="max-w-[7rem]"
+                      ariaLabel="Custom requested extra minutes"
+                      onChange={setRequestedMinutes}
                     />
                     <span className="text-xs font-mono text-muted-foreground">m</span>
                   </div>
