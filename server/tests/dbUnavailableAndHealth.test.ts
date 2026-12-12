@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Server } from 'node:http';
 import express from 'express';
 import { createApp } from '../src/app.js';
+import { validateRequiredStartupEnv } from '../src/config/env.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import { isDbConnectionError, mapMysqlError } from '../src/utils/errors.js';
 import mysql from 'mysql2/promise';
@@ -115,5 +116,74 @@ describe('Database Availability, Error Mapping & Health Check (/api/health)', ()
       await deadPool.end();
       await new Promise<void>((resolve) => brokenServer.close(() => resolve()));
     }
+  });
+
+  it('GET /api/health reports migration status alongside db and realtime', async () => {
+    const res = await fetch(`${origin}/api/health`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: {
+        db: string;
+        realtime: string;
+        migrations: string;
+        pendingMigrations: string[];
+      };
+    };
+    expect(body.data.db).toBe('up');
+    expect(typeof body.data.realtime).toBe('string');
+    expect(['up_to_date', 'pending', 'unknown']).toContain(body.data.migrations);
+    expect(Array.isArray(body.data.pendingMigrations)).toBe(true);
+  });
+
+  it('POST /api/auth/login succeeds for ADMIN, PROCTOR, STUDENT and returns 401 for wrong password', async () => {
+    for (const email of ['admin@proctoriq.io', 'proctor@proctoriq.io', 'student@proctoriq.io']) {
+      const res = await fetch(`${origin}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: 'ProctorIQ#2026' }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { success: boolean; data: { token: string; user: { email: string } } };
+      expect(body.success).toBe(true);
+      expect(typeof body.data.token).toBe('string');
+      expect(body.data.user.email).toBe(email);
+    }
+
+    const badRes = await fetch(`${origin}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@proctoriq.io', password: 'WrongPassword!123' }),
+    });
+    expect(badRes.status).toBe(401);
+    const badBody = (await badRes.json()) as { success: boolean; error: { code: string } };
+    expect(badBody.success).toBe(false);
+    expect(badBody.error.code).toBe('INVALID_CREDENTIALS');
+  });
+
+  it('validateRequiredStartupEnv flags missing or default JWT_SECRET / OTP_PEPPER', () => {
+    const missingJwt = validateRequiredStartupEnv(
+      {
+        OTP_PEPPER: 'a-strong-pepper-value-at-least-16-chars',
+        DB_HOST: '127.0.0.1',
+        DB_USER: 'root',
+        DB_NAME: 'exam_monitoring_test',
+      },
+      'production'
+    );
+    expect(missingJwt.valid).toBe(false);
+    expect(missingJwt.missing).toContain('JWT_SECRET');
+
+    const defaultSecret = validateRequiredStartupEnv(
+      {
+        JWT_SECRET: 'dev-proctoriq-jwt-secret-change-in-production',
+        OTP_PEPPER: 'a-strong-pepper-value-at-least-16-chars',
+        DB_HOST: '127.0.0.1',
+        DB_USER: 'root',
+        DB_NAME: 'exam_monitoring_test',
+      },
+      'development'
+    );
+    expect(defaultSecret.valid).toBe(false);
+    expect(defaultSecret.invalid).toContain('JWT_SECRET');
   });
 });

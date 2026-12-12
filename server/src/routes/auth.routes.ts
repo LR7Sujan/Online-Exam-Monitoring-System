@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
@@ -8,7 +9,7 @@ import { env } from '../config/env.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import type { JwtUserPayload, UserRow } from '../types/api.js';
-import { AppError } from '../utils/errors.js';
+import { AppError, isDbConnectionError, isMysqlError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
 import {
   requestPasswordReset,
@@ -172,7 +173,17 @@ authRouter.post('/login', authRateLimiter, validate({ body: loginSchema }), asyn
       },
     });
   } catch (err) {
-    next(err);
+    if (err instanceof AppError || isDbConnectionError(err) || isMysqlError(err)) {
+      next(err);
+      return;
+    }
+    const requestId = randomUUID().slice(0, 8);
+    console.error(`[Auth Login Error] ref=${requestId}`, err);
+    next(
+      new AppError(500, 'AUTH_INTERNAL_ERROR', 'Something went wrong during sign-in.', {
+        requestId,
+      })
+    );
   }
 });
 

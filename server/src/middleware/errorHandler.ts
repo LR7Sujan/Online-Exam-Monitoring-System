@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { env } from '../config/env.js';
@@ -50,6 +51,7 @@ export function errorHandler(
     }
   }
 
+  const requestId = randomUUID().slice(0, 8);
   const message =
     env.NODE_ENV === 'production'
       ? 'An unexpected internal error occurred.'
@@ -58,9 +60,9 @@ export function errorHandler(
         : 'Unknown server error';
 
   if (env.NODE_ENV !== 'test') {
-    console.error('[ProctorIQ Server Error]', err);
+    console.error(`[ProctorIQ Server Error] ref=${requestId}`, err);
   }
 
-  sendError(res, 500, 'INTERNAL_SERVER_ERROR', message);
+  sendError(res, 500, 'INTERNAL_SERVER_ERROR', message, { requestId });
 }
 

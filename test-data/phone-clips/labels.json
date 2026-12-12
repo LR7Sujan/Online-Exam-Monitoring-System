@@ -1,0 +1,28 @@
+{
+  "notes": "Fill startSec and endSec (in seconds) for each clip placed in test-data/phone-clips/",
+  "clips": [
+    { "file": "pos_20cm.webm", "scenario": "20cm", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_40cm.webm", "scenario": "40cm", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_60cm.webm", "scenario": "60cm", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_arms_length.webm", "scenario": "arms_length", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_near_screen.webm", "scenario": "near_screen", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_near_lens.webm", "scenario": "near_lens", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_below_chin.webm", "scenario": "below_chin", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_to_ear.webm", "scenario": "to_ear", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_edge_on.webm", "scenario": "edge_on", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_screen_on.webm", "scenario": "screen_on", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_screen_off.webm", "scenario": "screen_off", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_dark_room.webm", "scenario": "dark_room", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_bright_room.webm", "scenario": "bright_room", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_partial_frame.webm", "scenario": "partial_frame", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "pos_desk_beside_keyboard.webm", "scenario": "desk_beside_keyboard", "hasPhone": true, "intervals": [{ "startSec": 3, "endSec": 15 }] },
+    { "file": "neg_remote.webm", "scenario": "neg_remote", "hasPhone": false, "intervals": [] },
+    { "file": "neg_calculator.webm", "scenario": "neg_calculator", "hasPhone": false, "intervals": [] },
+    { "file": "neg_wallet.webm", "scenario": "neg_wallet", "hasPhone": false, "intervals": [] },
+    { "file": "neg_notebook.webm", "scenario": "neg_notebook", "hasPhone": false, "intervals": [] },
+    { "file": "neg_mouse.webm", "scenario": "neg_mouse", "hasPhone": false, "intervals": [] },
+    { "file": "neg_cup.webm", "scenario": "neg_cup", "hasPhone": false, "intervals": [] },
+    { "file": "neg_hands_only.webm", "scenario": "neg_hands_only", "hasPhone": false, "intervals": [] },
+    { "file": "neg_wide_look_down.webm", "scenario": "neg_wide_look_down", "hasPhone": false, "intervals": [] }
+  ]
+}

@@ -205,7 +205,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
   const [dbUnavailable, setDbUnavailable] = useState(false);
 
   const handleAuthError = (err: unknown, defaultFallback: string) => {
-    const apiErr = err as { code?: string; status?: number; message?: string };
+    const apiErr = err as { code?: string; status?: number; message?: string; details?: unknown };
     const code = apiErr?.code ?? '';
     const status = apiErr?.status ?? 0;
     const rawMsg = apiErr?.message ?? (err instanceof Error ? err.message : '');
@@ -256,8 +256,17 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
       return;
     }
 
-    if (status >= 500 || code === 'INTERNAL_SERVER_ERROR') {
-      setGeneralError('An unexpected server error occurred. Please try again.');
+    if (status >= 500 || code === 'INTERNAL_SERVER_ERROR' || code === 'AUTH_INTERNAL_ERROR') {
+      const detailsObj =
+        apiErr?.details && typeof apiErr.details === 'object'
+          ? (apiErr.details as Record<string, unknown>)
+          : null;
+      const refId = typeof detailsObj?.requestId === 'string' ? detailsObj.requestId : null;
+      setGeneralError(
+        refId
+          ? `Something went wrong (ref ${refId}). Please try again.`
+          : 'An unexpected server error occurred. Please try again.'
+      );
       return;
     }
 

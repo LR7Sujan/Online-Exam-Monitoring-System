@@ -12,6 +12,7 @@ import { verifySignedSnapshotUrl } from './services/snapshotSigner.js';
 import { env } from './config/env.js';
 import { openApiSpec } from './docs/openapi.js';
 import { getMailHealth } from './services/mailService.js';
+import { getMigrationStatus } from './services/migrationStatus.js';
 import { corsMiddleware } from './middleware/cors.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requireAuth, requireRole } from './middleware/auth.js';
@@ -210,12 +211,19 @@ export function createApp() {
   app.get('/api/health', async (_req, res) => {
     const dbHealth = await getDbHealth();
     const mailHealth = getMailHealth();
+    const migrationStatus = dbHealth.connected
+      ? await getMigrationStatus()
+      : { status: 'unknown' as const, appliedCount: 0, totalCount: 0, pendingMigrations: [] as string[] };
     const payload = {
       api: 'up' as const,
       db: dbHealth.connected ? ('up' as const) : ('down' as const),
       mail: mailHealth.status,
       mailProvider: mailHealth.provider,
       ...(mailHealth.reason ? { mailReason: mailHealth.reason } : {}),
+      migrations: migrationStatus.status,
+      appliedMigrations: migrationStatus.appliedCount,
+      totalMigrations: migrationStatus.totalCount,
+      pendingMigrations: migrationStatus.pendingMigrations,
       pingMs: dbHealth.pingMs ?? 0,
       time: new Date().toISOString(),
       region: process.env.VERCEL_REGION || process.env.AWS_REGION || 'local',

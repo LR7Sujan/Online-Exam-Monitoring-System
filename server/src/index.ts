@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createApp } from './app.js';
 import { waitForDatabase, pool } from './config/db.js';
-import { env, validateMailConfig } from './config/env.js';
+import { env, validateMailConfig, validateRequiredStartupEnv } from './config/env.js';
+import { getMigrationStatus } from './services/migrationStatus.js';
 import { mailService } from './services/mailService.js';
 
 export const app = createApp();
@@ -17,20 +18,52 @@ export async function bootstrap(): Promise<void> {
   }
   isBootstrapped = true;
 
+  const enforceStrict = env.NODE_ENV !== 'test' || process.env.STRICT_STARTUP_CHECKS === 'true';
+
+  if (enforceStrict) {
+    const envCheck = validateRequiredStartupEnv(process.env, env.NODE_ENV);
+    if (!envCheck.valid) {
+      const parts: string[] = [];
+      if (envCheck.missing.length > 0) {
+        parts.push(`missing: ${envCheck.missing.join(', ')}`);
+      }
+      if (envCheck.invalid.length > 0) {
+        parts.push(`invalid/default: ${envCheck.invalid.join(', ')}`);
+      }
+      isBootstrapped = false;
+      throw new Error(
+        `[FATAL] Startup configuration check failed (${parts.join('; ')}). Check your .env file before starting the API.`
+      );
+    }
+  }
+
   // Validate mail environment settings on startup
   validateMailConfig(env);
   await mailService.verifyOnStartup();
 
   // Wait for database with exponential backoff up to 60s
-  const health = await waitForDatabase({ maxWaitMs: 60000, initialDelayMs: 500 });
+  const health = await waitForDatabase({ maxWaitMs: env.NODE_ENV === 'test' ? 15000 : 60000, initialDelayMs: 500 });
   if (!health.connected) {
-    console.error(
-      `\x1b[31m[ProctorIQ Database Offline]\x1b[0m MySQL not reachable at ${env.DB_HOST}:${env.DB_PORT}. Start the MySQL service (services.msc > MySQL80) or check .env`
-    );
+    const msg = `MySQL not reachable at ${env.DB_HOST}:${env.DB_PORT}. Start the MySQL service (services.msc > MySQL84) or check .env`;
+    if (enforceStrict) {
+      isBootstrapped = false;
+      throw new Error(`[FATAL] ${msg}`);
+    }
+    console.error(`\x1b[31m[ProctorIQ Database Offline]\x1b[0m ${msg}`);
   } else {
     console.log(
       `\x1b[32m[ProctorIQ Database Ready]\x1b[0m Connected to MySQL at ${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME} (MySQL v${health.version}, Triggers: ${health.triggersCount}, Procedures: ${health.proceduresCount})`
     );
+
+    if (enforceStrict) {
+      const migStatus = await getMigrationStatus();
+      if (migStatus.status === 'pending') {
+        isBootstrapped = false;
+        throw new Error(
+          `[FATAL] Pending database migrations (${migStatus.pendingMigrations.join(', ')}). Run "npm run db:migrate" before starting the API.`
+        );
+      }
+    }
   }
 
   return new Promise<void>((resolve, reject) => {

@@ -274,4 +274,51 @@ export function validateMailConfig(targetEnv: Partial<typeof env> = env): void {
   }
 }
 
+export interface StartupEnvValidationResult {
+  valid: boolean;
+  missing: string[];
+  invalid: string[];
+}
+
+const REQUIRED_STARTUP_KEYS = [
+  'JWT_SECRET',
+  'OTP_PEPPER',
+  'DB_HOST',
+  'DB_USER',
+  'DB_NAME',
+] as const;
+
+export function validateRequiredStartupEnv(
+  rawEnv: Record<string, string | undefined> = process.env,
+  nodeEnv: string = env.NODE_ENV
+): StartupEnvValidationResult {
+  const missing: string[] = [];
+  const invalid: string[] = [];
+
+  for (const key of REQUIRED_STARTUP_KEYS) {
+    const val = rawEnv[key];
+    if (!val || val.trim() === '') {
+      missing.push(key);
+    }
+  }
+
+  if (nodeEnv !== 'test') {
+    const jwt = rawEnv.JWT_SECRET?.trim() ?? '';
+    if (jwt && (jwt === DEFAULT_JWT_SECRET || jwt.startsWith('replace_with_') || jwt.length < 16)) {
+      invalid.push('JWT_SECRET');
+    }
+    const pepper = rawEnv.OTP_PEPPER?.trim() ?? '';
+    if (pepper && (pepper === DEFAULT_OTP_PEPPER || pepper.startsWith('replace_with_') || pepper.length < 16)) {
+      invalid.push('OTP_PEPPER');
+    }
+  }
+
+  return {
+    valid: missing.length === 0 && invalid.length === 0,
+    missing,
+    invalid,
+  };
+}
+
+
 

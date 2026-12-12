@@ -95,8 +95,10 @@ axiosInstance.interceptors.response.use(
       (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error') || !isTimeout);
 
     const isDbUnavailable = rawStatus === 503 && serverCode === 'DB_UNAVAILABLE';
+    const isEmptyProxy500 = rawStatus === 500 && (!errorData || !errorData.error);
     const isBackendUnavailable =
-      !isDbUnavailable && (rawStatus === 502 || rawStatus === 503 || rawStatus === 504);
+      !isDbUnavailable &&
+      (rawStatus === 502 || rawStatus === 503 || rawStatus === 504 || isEmptyProxy500);
 
     let code = serverCode ?? error.code ?? 'REQUEST_FAILED';
     let message = errorData?.error?.message ?? error.message ?? 'An unexpected error occurred';
