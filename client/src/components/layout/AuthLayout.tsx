@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Logo } from '../aurora/Logo';
 import { AuthVisual, type AuthVisualEmphasis } from '../auth/AuthVisual';
-import { ThemeToggle } from '../ui/ThemeToggle';
+import { ThemeSunMoonSwitch } from '../ui/SunMoonSwitch';
 import { AccentPicker } from '../ui/AccentPicker';
 
 export interface AuthLayoutProps {
@@ -45,14 +45,14 @@ export function AuthLayout({ children, visualEmphasis = 'default' }: AuthLayoutP
         </Link>
         <div className="flex items-center gap-1.5 rounded-2xl px-1.5 py-1 bg-[var(--auth-glass-pill-bg)] border border-[var(--auth-glass-pill-border)] backdrop-blur-md shadow-sm dark:shadow-none dark:border-transparent">
           <AccentPicker variant="popover" placement="bottom-end" />
-          <ThemeToggle />
+          <ThemeSunMoonSwitch compact />
         </div>
       </header>
 
       {/* Desktop Theme & Accent Toggles in Top Right (>= lg) */}
       <div className="hidden lg:flex absolute top-5 right-8 z-30 items-center gap-1.5 rounded-2xl px-1.5 py-1 bg-[var(--auth-glass-pill-bg)] border border-[var(--auth-glass-pill-border)] backdrop-blur-md shadow-sm dark:shadow-none dark:border-transparent">
         <AccentPicker variant="popover" placement="bottom-end" />
-        <ThemeToggle />
+        <ThemeSunMoonSwitch compact />
       </div>
 
       {/* Centered Main Content Container (55% / 45% desktop split, no divider) */}

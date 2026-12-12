@@ -7,6 +7,8 @@ import {
   GlassSearch,
   Checkbox,
   Switch,
+  SunMoonSwitch,
+  ThemeSunMoonSwitch,
   ProgressBar,
   Pagination,
   SkeletonCard,
@@ -112,6 +114,30 @@ export function InputsSection() {
             description="Check API connectivity and retry."
             onRetry={() => {}}
           />
+        </div>
+      </ComponentPreview>
+
+      <ComponentPreview
+        id="theme-sun-moon-switch"
+        title="Theme Sun / Moon Switch"
+        description="Global light/dark theme switch (from Uiverse.io by andrew-demchenk0) synced with ThemeContext and localStorage persistence."
+        badge="Theme"
+        code={`<ThemeSunMoonSwitch />
+<SunMoonSwitch checked={isDark} onChange={setIsDark} />`}
+      >
+        <div className="flex flex-wrap items-center gap-8 py-2">
+          <div className="flex items-center gap-3">
+            <ThemeSunMoonSwitch />
+            <span className="text-xs text-muted-foreground">Global Theme Switch (Synced)</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <SunMoonSwitch checked={false} onChange={() => {}} ariaLabel="Light preview" />
+            <span className="text-xs text-muted-foreground">Light State</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <SunMoonSwitch checked={true} onChange={() => {}} ariaLabel="Dark preview" />
+            <span className="text-xs text-muted-foreground">Dark State</span>
+          </div>
         </div>
       </ComponentPreview>
     </SectionDocPage>

@@ -523,3 +523,215 @@ html:not(.dark) span.animate-pulse {
   animation: none;
   opacity: 1;
 }
+
+/*
+ * From Uiverse.io by alexruix - https://uiverse.io/alexruix/tame-fly-42
+ * MIT License, Copyright (c) alexruix (Alex Ruiz)
+ */
+:root {
+  --uiverse-step-color: var(--text-secondary, #475569);
+}
+
+html.dark {
+  --uiverse-step-color: rgba(242, 242, 242, 0.92);
+}
+
+.uiverse-tame-fly-loader {
+  position: relative;
+  width: 120px;
+  height: 90px;
+  margin: 0 auto;
+}
+
+.uiverse-tame-fly-loader::before {
+  content: "";
+  position: absolute;
+  bottom: 30px;
+  left: 50px;
+  height: 30px;
+  width: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-from, #2a9d8f), var(--accent-to, var(--accent, #2a9d8f)));
+  box-shadow: 0 0 14px var(--accent-glow, rgba(42, 157, 143, 0.25));
+  animation: uiverse-tame-fly-bounce 0.5s ease-in-out infinite alternate;
+}
+
+.uiverse-tame-fly-loader::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 7px;
+  width: 45px;
+  border-radius: 4px;
+  box-shadow: 0 5px 0 var(--uiverse-step-color), -35px 50px 0 var(--uiverse-step-color), -70px 95px 0 var(--uiverse-step-color);
+  animation: uiverse-tame-fly-step 1s ease-in-out infinite;
+}
+
+@keyframes uiverse-tame-fly-bounce {
+  0% {
+    transform: scale(1, 0.7);
+  }
+
+  40% {
+    transform: scale(0.8, 1.2);
+  }
+
+  60% {
+    transform: scale(1, 1);
+  }
+
+  100% {
+    bottom: 140px;
+  }
+}
+
+@keyframes uiverse-tame-fly-step {
+  0% {
+    box-shadow: 0 10px 0 rgba(0, 0, 0, 0),
+            0 10px 0 var(--uiverse-step-color),
+            -35px 50px 0 var(--uiverse-step-color),
+            -70px 90px 0 var(--uiverse-step-color);
+  }
+
+  100% {
+    box-shadow: 0 10px 0 var(--uiverse-step-color),
+            -35px 50px 0 var(--uiverse-step-color),
+            -70px 90px 0 var(--uiverse-step-color),
+            -70px 90px 0 rgba(0, 0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uiverse-tame-fly-loader::before {
+    animation: none;
+    bottom: 52px;
+    transform: scale(1, 1);
+  }
+
+  .uiverse-tame-fly-loader::after {
+    animation: none;
+    box-shadow: 0 10px 0 var(--uiverse-step-color),
+            -35px 50px 0 var(--uiverse-step-color),
+            -70px 90px 0 var(--uiverse-step-color);
+  }
+}
+
+/*
+ * From Uiverse.io by andrew-demchenk0 - https://uiverse.io/andrew-demchenk0/honest-stingray-90
+ * MIT License, Copyright (c) andrew-demchenk0 (A)
+ */
+.uiverse-sun-moon-switch {
+  font-size: 17px;
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.uiverse-sun-moon-switch-input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.uiverse-sun-moon-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #73C0FC;
+  transition: .4s;
+  border-radius: 30px;
+}
+
+.uiverse-sun-moon-slider::before {
+  position: absolute;
+  content: "";
+  height: 30px;
+  width: 30px;
+  border-radius: 20px;
+  left: 2px;
+  bottom: 2px;
+  z-index: 2;
+  background-color: #e8e8e8;
+  transition: .4s;
+}
+
+.uiverse-sun-moon-sun svg {
+  position: absolute;
+  top: 6px;
+  left: 36px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  animation: uiverse-sun-rotate 15s linear infinite;
+  pointer-events: none;
+}
+
+.uiverse-sun-moon-moon svg {
+  fill: #73C0FC;
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  animation: uiverse-moon-tilt 5s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes uiverse-sun-rotate {
+  0% {
+    transform: rotate(0);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes uiverse-moon-tilt {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  25% {
+    transform: rotate(-10deg);
+  }
+
+  75% {
+    transform: rotate(10deg);
+  }
+
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.uiverse-sun-moon-switch-input:checked + .uiverse-sun-moon-slider {
+  background-color: #183153;
+}
+
+.uiverse-sun-moon-switch-input:focus-visible + .uiverse-sun-moon-slider {
+  box-shadow: 0 0 0 2px var(--ring, #183153);
+}
+
+.uiverse-sun-moon-switch-input:checked + .uiverse-sun-moon-slider::before {
+  transform: translateX(30px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uiverse-sun-moon-sun svg,
+  .uiverse-sun-moon-moon svg {
+    animation: none;
+  }
+  .uiverse-sun-moon-slider,
+  .uiverse-sun-moon-slider::before {
+    transition: none;
+  }
+}

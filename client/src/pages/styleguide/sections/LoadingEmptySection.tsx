@@ -21,6 +21,7 @@ import {
   Skeleton,
   SkeletonCard,
   SkeletonText,
+  StepBounceLoader,
   EmptyState,
   ErrorState,
   SeverityBadge,
@@ -749,6 +750,24 @@ type DemoStatus = 'loading' | 'loaded' | 'empty' | 'error';
                 onRetry={handleErrorRetry}
               />
             )}
+          </div>
+        </div>
+      </ComponentPreview>
+
+      <ComponentPreview
+        title="Application Step-Bounce Loader"
+        description="Theme- and accent-adaptive stepped bounce loader (from Uiverse.io by alexruix) used for initial app loading, route-level Suspense fallbacks, authentication processing, and full-page loading states. Includes built-in fade-in anti-flicker delay (delayMs) and prefers-reduced-motion support."
+        code={`<StepBounceLoader size="md" delayMs={0} caption="Loading workspace..." />`}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 w-full py-4">
+          <div className="p-6 rounded-2xl border border-border bg-surface/60 flex flex-col items-center justify-center">
+            <StepBounceLoader size="sm" caption="Small (Auth / Inline)" />
+          </div>
+          <div className="p-6 rounded-2xl border border-border bg-surface/60 flex flex-col items-center justify-center">
+            <StepBounceLoader size="md" caption="Medium (Route Suspense)" />
+          </div>
+          <div className="p-6 rounded-2xl border border-border bg-surface/60 flex flex-col items-center justify-center">
+            <StepBounceLoader size="lg" caption="Large (Full Page)" />
           </div>
         </div>
       </ComponentPreview>

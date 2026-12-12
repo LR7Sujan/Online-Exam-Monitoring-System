@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ErrorState } from './EmptyState';
-import { Logo } from '../aurora/Logo';
+import { StepBounceLoader } from './StepBounceLoader';
 
 export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: 'rect' | 'circle' | 'text';
@@ -162,23 +162,16 @@ export function PageSkeleton({
   }
 
   return (
-    <div className="space-y-6 max-w-7xl w-full mx-auto p-4 sm:p-6" aria-hidden="true" data-testid="page-skeleton">
-      <div className="flex items-center justify-between pb-4 border-b border-border">
-        <div className="flex items-center gap-3">
-          <Logo variant="static" size="sm" showWordmark={false} />
-          <div className="space-y-2">
-            <Skeleton variant="text" className="w-48 h-6" />
-            <Skeleton variant="text" className="w-72 h-3" />
-          </div>
-        </div>
-        <Skeleton variant="rect" className="w-28 h-9" />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <SkeletonCard key={i} />
-        ))}
-      </div>
-      <SkeletonCard className="h-72" />
+    <div
+      className="max-w-7xl w-full mx-auto p-4 sm:p-6 flex items-center justify-center min-h-[60vh]"
+      data-testid="page-skeleton"
+    >
+      <StepBounceLoader
+        delayMs={150}
+        size="md"
+        label="Loading workspace..."
+        caption="Loading workspace..."
+      />
     </div>
   );
 }

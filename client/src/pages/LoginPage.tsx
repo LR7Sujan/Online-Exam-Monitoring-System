@@ -20,6 +20,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { RoleSegmentedControl } from '../components/auth/RoleSegmentedControl';
 import { FloatingInput } from '../components/ui/FloatingInput';
+import { StepBounceLoader } from '../components/ui/StepBounceLoader';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { api } from '../lib/api';
 import { useAuthStore } from '../store/authStore';
@@ -545,6 +546,17 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                   </>
                 )}
               </button>
+
+              {loading && (
+                <div className="pt-2 flex justify-center">
+                  <StepBounceLoader
+                    size="sm"
+                    delayMs={120}
+                    label="Authenticating..."
+                    caption="Verifying credentials..."
+                  />
+                </div>
+              )}
             </form>
 
             {/* Collapsible Demo Accounts Section (disabled in production builds) */}

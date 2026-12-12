@@ -36,7 +36,7 @@ import {
 } from '../../store/notificationsStore';
 import { NotificationPanel } from '../notifications/NotificationPanel';
 import { StudentMessages } from '../notifications/StudentMessages';
-import { ThemeToggle } from '../ui/ThemeToggle';
+import { ThemeSunMoonSwitch } from '../ui/SunMoonSwitch';
 import { AccentPicker } from '../ui/AccentPicker';
 import { CommandPalette } from './CommandPalette';
 import { Logo } from '../aurora/Logo';
@@ -932,8 +932,8 @@ export function AppShell() {
             {/* Accent Picker Popover */}
             <AccentPicker variant="popover" placement="bottom-end" />
 
-            {/* Theme Toggle (Light / Dark / System) with 38px height */}
-            <ThemeToggle className="h-[38px] px-2.5" />
+            {/* Theme Toggle (Light / Dark) */}
+            <ThemeSunMoonSwitch compact />
 
             {/* Audio Alert Pings Toggle - Subtle 38px Icon Button with Tooltip */}
             <button

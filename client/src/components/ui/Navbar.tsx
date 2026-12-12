@@ -4,7 +4,7 @@ import { disconnectSocket } from '../../lib/socket';
 import { useAuthStore } from '../../store/authStore';
 import { Logo } from '../aurora/Logo';
 import { StatusBadge } from './StatusBadge';
-import { ThemeToggle } from './ThemeToggle';
+import { ThemeSunMoonSwitch } from './SunMoonSwitch';
 import { AccentPicker } from './AccentPicker';
 
 export function Navbar() {
@@ -57,7 +57,7 @@ export function Navbar() {
 
           {/* Accent & Theme Switchers */}
           <AccentPicker variant="popover" placement="bottom-end" />
-          <ThemeToggle />
+          <ThemeSunMoonSwitch compact />
 
           {user ? (
             <div className="flex items-center gap-3 border-l border-border pl-3">
