@@ -897,7 +897,7 @@ export function StudentExamPage() {
             }`}
           >
             <Clock className={`w-4 h-4 ${isTimeCritical ? 'text-rose-500 animate-spin' : 'text-brand'}`} />
-            <span data-testid="exam-timer">
+            <span data-testid="exam-timer" className="tabular-nums whitespace-nowrap">
               {secondsLeft !== null ? formatExamTimer(secondsLeft) : timerReconnecting ? 'Syncing' : '--:--'}
             </span>
             {timerReconnecting ? (
@@ -1000,7 +1000,7 @@ export function StudentExamPage() {
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
               </span>
               <span className="text-[11px] font-bold">REC</span>
-              <span className="text-[10px] opacity-80">
+              <span className="text-[10px] opacity-80 font-mono tabular-nums whitespace-nowrap">
                 {Math.floor(recordingSeconds / 60)}:{String(recordingSeconds % 60).padStart(2, '0')}
               </span>
             </div>

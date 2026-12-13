@@ -458,7 +458,7 @@ export function AdminTelemetryAnalytics() {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={data?.violationsOverTime ?? []}
-                margin={{ top: 12, right: 20, left: -20, bottom: 0 }}
+                margin={{ top: 12, right: 20, left: 0, bottom: 0 }}
               >
                 <defs>
                   <linearGradient id="violationsGrad" x1="0" y1="0" x2="0" y2="1">
@@ -479,6 +479,7 @@ export function AdminTelemetryAnalytics() {
                   stroke={chartTheme.axisLine}
                   tick={{ fill: chartTheme.axisText, fontSize: 10, fontFamily: 'sans-serif' }}
                   tickLine={false}
+                  tickFormatter={(v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(v))}
                   domain={[0, (dataMax: number) => Math.max(5, Math.ceil(dataMax * 1.15))]}
                   allowDecimals={false}
                 />
@@ -722,7 +723,7 @@ export function AdminTelemetryAnalytics() {
 
           <div className="h-64 w-full" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={integritySplitData} margin={{ top: 12, right: 12, left: -20, bottom: 4 }}>
+              <BarChart data={integritySplitData} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridlines} opacity={0.6} vertical={false} />
                 <XAxis
                   dataKey="subject_code"
@@ -735,6 +736,7 @@ export function AdminTelemetryAnalytics() {
                   stroke={chartTheme.axisLine}
                   tick={{ fill: chartTheme.axisText, fontSize: 10, fontFamily: 'sans-serif' }}
                   tickLine={false}
+                  tickFormatter={(v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(v))}
                   domain={[0, (dataMax: number) => Math.max(10, Math.ceil(dataMax * 1.35))]}
                 />
                 <Tooltip
@@ -803,7 +805,7 @@ export function AdminTelemetryAnalytics() {
 
           <div className="h-64 w-full" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={histogramData} margin={{ top: 20, right: 12, left: -20, bottom: 0 }}>
+              <BarChart data={histogramData} margin={{ top: 20, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridlines} opacity={0.6} vertical={false} />
                 <XAxis
                   dataKey="range"
@@ -816,6 +818,7 @@ export function AdminTelemetryAnalytics() {
                   stroke={chartTheme.axisLine}
                   tick={{ fill: chartTheme.axisText, fontSize: 10, fontFamily: 'sans-serif' }}
                   tickLine={false}
+                  tickFormatter={(v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(v))}
                   domain={[0, (dataMax: number) => Math.max(10, Math.ceil(dataMax * 1.35))]}
                 />
                 <Tooltip

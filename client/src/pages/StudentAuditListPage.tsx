@@ -18,6 +18,7 @@ import {
 import { api } from '../lib/api';
 import { NeonButton } from '../components/ui/NeonButton';
 import { PageSkeleton } from '../components/ui/Skeleton';
+import { RangeInput } from '../components/ui/RangeInput';
 import { EmptyState, ErrorState } from '../components/ui/EmptyState';
 import { useAuthStore } from '../store/authStore';
 import type { StudentListResponse } from '../types/domain';
@@ -227,35 +228,22 @@ export function StudentAuditListPage() {
           </div>
 
           {/* Trust Threshold Range Filter */}
-          <div className="flex items-center gap-2 bg-surface-elevated px-3 rounded-xl border border-border">
-            <span className="text-[11px] text-muted-foreground whitespace-nowrap">Trust Range:</span>
-            <input
-              type="number"
-              aria-label="Minimum trust percentage"
-              min="0"
-              max="100"
-              value={trustMin}
-              onChange={(e) => {
-                setTrustMin(Number(e.target.value));
-                setPage(1);
-              }}
-              className="w-14 h-8 px-1 text-center text-xs rounded border border-border bg-surface text-foreground font-mono"
-            />
-            <span className="text-muted-foreground text-xs">-</span>
-            <input
-              type="number"
-              aria-label="Maximum trust percentage"
-              min="0"
-              max="100"
-              value={trustMax}
-              onChange={(e) => {
-                setTrustMax(Number(e.target.value));
-                setPage(1);
-              }}
-              className="w-14 h-8 px-1 text-center text-xs rounded border border-border bg-surface text-foreground font-mono"
-            />
-            <span className="text-[11px] text-muted-foreground">%</span>
-          </div>
+          <RangeInput
+            label="Trust Range:"
+            minValue={trustMin}
+            maxValue={trustMax}
+            min={0}
+            max={100}
+            unit="%"
+            onMinChange={(val) => {
+              setTrustMin(val);
+              setPage(1);
+            }}
+            onMaxChange={(val) => {
+              setTrustMax(val);
+              setPage(1);
+            }}
+          />
         </div>
 
         {(search || integrityStatus !== 'ALL' || attendance !== 'ALL' || trustMin > 0 || trustMax < 100) && (

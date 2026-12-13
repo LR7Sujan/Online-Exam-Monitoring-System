@@ -247,7 +247,8 @@ export function AdminMissionOverview({ onCreateExam, onOpenRules }: AdminMission
         kind: 'TERMINATED' as const,
         studentName: r.student_name,
         examTitle: r.exam_title,
-        detail: `Session terminated (Trust ${r.final_trust_score}%)`,
+        detail: 'Session terminated',
+        metricBadge: `Trust ${r.final_trust_score}%`,
         occurredAt: r.ended_at || r.graded_at,
       }));
     const warnings = (recentAuditQuery.data ?? []).slice(0, 6).map((a) => ({
@@ -255,7 +256,8 @@ export function AdminMissionOverview({ onCreateExam, onOpenRules }: AdminMission
       kind: a.severity,
       studentName: a.student_name,
       examTitle: a.exam_title,
-      detail: `${a.violation_label} (-${a.penalty_applied} pts)`,
+      detail: a.violation_label,
+      metricBadge: `-${a.penalty_applied} pts`,
       occurredAt: a.occurred_at,
     }));
     return [...terminations, ...warnings]
@@ -554,14 +556,14 @@ export function AdminMissionOverview({ onCreateExam, onOpenRules }: AdminMission
                   key={item.id}
                   to={item.to}
                   data-testid={`attention-link-${item.id}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-elevated p-3.5 hover:border-brand/60 transition-colors group"
+                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface-elevated p-3.5 hover:border-brand/60 transition-colors group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${badgeColor}`}>
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-foreground truncate">
+                      <div className="text-xs font-semibold text-foreground leading-snug">
                         {item.label}
                       </div>
                       <div className="text-[11px] font-mono text-muted-foreground">
@@ -721,12 +723,15 @@ export function AdminMissionOverview({ onCreateExam, onOpenRules }: AdminMission
             <ul className="divide-y divide-border rounded-xl border border-border bg-surface-elevated/60">
               {recentIncidents.map((inc) => (
                 <li key={inc.id} className="p-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold text-foreground truncate">
                       {inc.studentName}
                     </div>
-                    <div className="text-[11px] text-muted-foreground truncate">
-                      {inc.detail} · {inc.examTitle}
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
+                      <span className="truncate">{inc.detail} · {inc.examTitle}</span>
+                      <span className="shrink-0 font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded bg-surface border border-border text-foreground text-[10px] whitespace-nowrap">
+                        {inc.metricBadge}
+                      </span>
                     </div>
                   </div>
                   <div className="text-right shrink-0 space-y-1">

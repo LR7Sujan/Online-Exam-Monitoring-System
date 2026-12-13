@@ -165,6 +165,16 @@ export const STYLEGUIDE_SECTIONS: StyleguideSectionMeta[] = [
     icon: Sparkles,
     tags: ['Tabs', 'ParticleBurst', 'Toast', 'FramerMotion', 'Transitions'],
   },
+  {
+    slug: 'numbers',
+    name: 'Numbers',
+    path: '/styleguide/numbers',
+    sectionNumber: '13',
+    description: 'NumberField, Stepper, SliderField, RangeInput, fluid KPIs, CountBadge, and tabular timers.',
+    componentCount: 7,
+    icon: Activity,
+    tags: ['NumberField', 'Stepper', 'SliderField', 'RangeInput', 'CountBadge', 'Tabular'],
+  },
 ];
 
 export function getSectionBySlug(slug: string): StyleguideSectionMeta | undefined {

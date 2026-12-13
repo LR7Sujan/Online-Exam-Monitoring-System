@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { motion, useAnimationControls, useReducedMotion } from 'framer-motion';
 import { Logo } from '../aurora/Logo';
 import { AuthVisual, type AuthVisualEmphasis } from '../auth/AuthVisual';
 import { ThemeSunMoonSwitch } from '../ui/SunMoonSwitch';
@@ -8,7 +9,11 @@ import { AccentPicker } from '../ui/AccentPicker';
 export interface AuthLayoutProps {
   children: React.ReactNode;
   visualEmphasis?: AuthVisualEmphasis;
+  mode?: 'signin' | 'register';
 }
+
+const AUTH_TRANSITION_DURATION = 0.72;
+const AUTH_TRANSITION_EASE = [0.22, 1, 0.36, 1] as const;
 
 const SUPPORTING_POINTS = [
   'Secure assessments',
@@ -16,8 +21,53 @@ const SUPPORTING_POINTS = [
   'Transparent evidence',
 ];
 
-export function AuthLayout({ children, visualEmphasis = 'default' }: AuthLayoutProps) {
+export function AuthLayout({ children, visualEmphasis = 'default', mode = 'signin' }: AuthLayoutProps) {
   const { pathname } = useLocation();
+  const prefersReducedMotion = useReducedMotion();
+  const visualControls = useAnimationControls();
+  const formControls = useAnimationControls();
+  const prevModeRef = useRef<'signin' | 'register'>(mode);
+  const [transitionState, setTransitionState] = useState<{
+    id: number;
+    direction: 'to-register' | 'to-signin';
+  } | null>(null);
+
+  useEffect(() => {
+    if (prevModeRef.current === mode) return;
+    const direction = mode === 'register' ? 'to-register' : 'to-signin';
+    prevModeRef.current = mode;
+
+    if (prefersReducedMotion) {
+      visualControls.set({ x: 0, opacity: 1 });
+      formControls.set({ x: 0, opacity: 1 });
+      setTransitionState(null);
+      return;
+    }
+
+    visualControls.stop();
+    formControls.stop();
+    visualControls.set({ x: mode === 'register' ? -56 : 56, opacity: 0.25 });
+    formControls.set({ x: mode === 'register' ? 56 : -56, opacity: 0.35 });
+
+    void visualControls.start({
+      x: 0,
+      opacity: 1,
+      transition: { duration: AUTH_TRANSITION_DURATION, ease: AUTH_TRANSITION_EASE },
+    });
+    void formControls.start({
+      x: 0,
+      opacity: 1,
+      transition: { duration: AUTH_TRANSITION_DURATION, ease: AUTH_TRANSITION_EASE },
+    });
+
+    const id = Date.now();
+    setTransitionState({ id, direction });
+    const timer = window.setTimeout(() => {
+      setTransitionState((cur) => (cur?.id === id ? null : cur));
+    }, Math.round(AUTH_TRANSITION_DURATION * 1000) + 40);
+
+    return () => window.clearTimeout(timer);
+  }, [mode, prefersReducedMotion, visualControls, formControls]);
 
   const handleFocusCapture = (e: React.FocusEvent<HTMLElement>) => {
     if (typeof window === 'undefined' || window.innerWidth >= 1024) return;
@@ -55,15 +105,59 @@ export function AuthLayout({ children, visualEmphasis = 'default' }: AuthLayoutP
         <ThemeSunMoonSwitch compact />
       </div>
 
-      {/* Centered Main Content Container (55% / 45% desktop split, no divider) */}
+      {/* Transient Curved-Edge Transition Sweep (GPU clip-path + opacity only, never blocks input) */}
+      {transitionState && !prefersReducedMotion && (
+        <motion.div
+          key={transitionState.id}
+          data-testid="auth-curved-wipe"
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-20"
+          initial={{
+            clipPath:
+              transitionState.direction === 'to-register'
+                ? 'ellipse(0% 120% at 100% 50%)'
+                : 'ellipse(0% 120% at 0% 50%)',
+            opacity: 0.9,
+          }}
+          animate={{
+            clipPath:
+              transitionState.direction === 'to-register'
+                ? 'ellipse(145% 135% at 0% 50%)'
+                : 'ellipse(145% 135% at 100% 50%)',
+            opacity: 0,
+          }}
+          transition={{
+            duration: AUTH_TRANSITION_DURATION,
+            ease: AUTH_TRANSITION_EASE,
+          }}
+          style={{
+            background:
+              transitionState.direction === 'to-register'
+                ? 'linear-gradient(120deg, color-mix(in srgb, var(--accent-from) 22%, transparent), color-mix(in srgb, var(--accent-via) 14%, transparent), transparent 72%)'
+                : 'linear-gradient(240deg, color-mix(in srgb, var(--accent-from) 22%, transparent), color-mix(in srgb, var(--accent-via) 14%, transparent), transparent 72%)',
+          }}
+        />
+      )}
+
+      {/* Centered Main Content Container (55% / 45% desktop split, swaps sides in Create account mode) */}
       <main
         id="main-content"
         onFocusCapture={handleFocusCapture}
         className="flex-1 flex items-start md:items-center justify-center w-full max-w-[1220px] mx-auto px-3 sm:px-6 lg:px-8 pt-2 pb-4 sm:py-4 lg:py-2 z-10"
       >
-        <div className="w-full grid grid-cols-1 lg:grid-cols-[1.22fr_1fr] gap-4 sm:gap-6 lg:gap-10 xl:gap-12 items-center">
-          {/* Left Visual Section (~55% on desktop, compact on tablet, minimal atmospheric on mobile) */}
-          <div className="hidden md:flex flex-col justify-center space-y-3 xl:space-y-4 max-w-xl mx-auto lg:mx-0 text-center lg:text-left">
+        <div
+          className={`w-full grid grid-cols-1 gap-4 sm:gap-6 lg:gap-10 xl:gap-12 items-center ${
+            mode === 'register' ? 'lg:grid-cols-[1fr_1.22fr]' : 'lg:grid-cols-[1.22fr_1fr]'
+          }`}
+        >
+          {/* Visual Section (~55% on desktop, left in Sign in, right in Create account) */}
+          <motion.div
+            data-testid="auth-visual-section"
+            animate={visualControls}
+            className={`hidden md:flex flex-col justify-center space-y-3 xl:space-y-4 max-w-xl mx-auto lg:mx-0 text-center lg:text-left ${
+              mode === 'register' ? 'lg:order-2 lg:ml-auto' : 'lg:order-1'
+            }`}
+          >
             <div className="hidden lg:block">
               <Link to="/" className="inline-flex items-center">
                 <Logo variant="static" size="md" />
@@ -96,10 +190,16 @@ export function AuthLayout({ children, visualEmphasis = 'default' }: AuthLayoutP
                 </li>
               ))}
             </ul>
-          </div>
+          </motion.div>
 
-          {/* Right Authentication Section (~45% on desktop, prioritized first on mobile) */}
-          <div className="flex flex-col items-center lg:items-end justify-center w-full relative">
+          {/* Authentication Form Section (~45% on desktop, right in Sign in, left in Create account) */}
+          <motion.div
+            data-testid="auth-form-section"
+            animate={formControls}
+            className={`flex flex-col items-center justify-center w-full relative ${
+              mode === 'register' ? 'lg:order-1 lg:items-start' : 'lg:order-2 lg:items-end'
+            }`}
+          >
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -inset-10 rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--background)_52%,transparent),transparent)]"
@@ -111,7 +211,7 @@ export function AuthLayout({ children, visualEmphasis = 'default' }: AuthLayoutP
             <div className="md:hidden mt-3 flex items-center justify-center opacity-70 pointer-events-none" aria-hidden="true">
               <AuthVisual intensity="minimal" emphasis={visualEmphasis} animated={false} className="max-w-[110px]" />
             </div>
-          </div>
+          </motion.div>
         </div>
       </main>
 

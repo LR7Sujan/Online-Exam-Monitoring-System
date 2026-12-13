@@ -1,5 +1,5 @@
-import { useState, useEffect, type FormEvent } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
   KeyRound,
@@ -100,7 +100,11 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
     }
   }, [searchParams, initialTab]);
 
+  const prefersReducedMotion = useReducedMotion();
+  const hasSwitchedRef = useRef(false);
+
   const handleTabSwitch = (tab: AuthTab) => {
+    hasSwitchedRef.current = true;
     setActiveTab(tab);
     setSearchParams(tab === 'register' ? { tab: 'register' } : {}, { replace: true });
     setGeneralError(null);
@@ -336,11 +340,11 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
   };
 
   return (
-    <AuthLayout>
+    <AuthLayout mode={activeTab}>
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.3 }}
         className="rounded-3xl border border-[var(--auth-card-border)] bg-[var(--auth-card-bg)] backdrop-blur-2xl p-5 shadow-[var(--auth-card-shadow)] space-y-3 relative overflow-hidden"
       >
         {/* Top ambient highlight line */}
@@ -445,7 +449,13 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
         {/* TAB 1: SIGN IN FORM                                            */}
         {/* ============================================================== */}
         {activeTab === 'signin' && (
-          <div className="space-y-3">
+          <motion.div
+            key="auth-tab-signin"
+            initial={hasSwitchedRef.current && !prefersReducedMotion ? { opacity: 0, x: -24 } : false}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.72, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-3"
+          >
             {/* Role Selection Tabs */}
             <div className="space-y-1">
               <div className="text-[11px] font-medium text-muted-foreground">
@@ -619,14 +629,22 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
               </AnimatePresence>
             </div>
             )}
-          </div>
+          </motion.div>
         )}
 
         {/* ============================================================== */}
         {/* TAB 2: CREATE ACCOUNT FORM                                     */}
         {/* ============================================================== */}
         {activeTab === 'register' && (
-          <form onSubmit={handleRegisterSubmit} className="space-y-2.5" noValidate>
+          <motion.form
+            key="auth-tab-register"
+            initial={hasSwitchedRef.current && !prefersReducedMotion ? { opacity: 0, x: 24 } : false}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.72, ease: [0.22, 1, 0.36, 1] }}
+            onSubmit={handleRegisterSubmit}
+            className="space-y-2.5"
+            noValidate
+          >
             {/* Full Name */}
             <div className="space-y-0.5">
               <FloatingInput
@@ -789,7 +807,7 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                 </>
               )}
             </button>
-          </form>
+          </motion.form>
         )}
       </motion.div>
     </AuthLayout>

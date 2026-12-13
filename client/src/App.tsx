@@ -34,6 +34,7 @@ const TablesSection = lazy(() => import('./pages/styleguide/sections/TablesSecti
 const OverlaysSection = lazy(() => import('./pages/styleguide/sections/OverlaysSection').then((m) => ({ default: m.OverlaysSection })));
 const ChartsSection = lazy(() => import('./pages/styleguide/sections/ChartsSection').then((m) => ({ default: m.ChartsSection })));
 const LoadingEmptySection = lazy(() => import('./pages/styleguide/sections/LoadingEmptySection').then((m) => ({ default: m.LoadingEmptySection })));
+const NumbersSection = lazy(() => import('./pages/styleguide/sections/NumbersSection').then((m) => ({ default: m.NumbersSection })));
 const MotionSection = lazy(() => import('./pages/styleguide/sections/MotionSection').then((m) => ({ default: m.MotionSection })));
 const BackgroundSection = lazy(() => import('./pages/styleguide/sections/BackgroundSection').then((m) => ({ default: m.BackgroundSection })));
 const InputsSection = lazy(() => import('./pages/styleguide/sections/InputsSection').then((m) => ({ default: m.InputsSection })));
@@ -146,6 +147,7 @@ export function App() {
                       <Route path="charts" element={<ChartsSection />} />
                       <Route path="loading-empty" element={<LoadingEmptySection />} />
                       <Route path="loading-empty-states" element={<LoadingEmptySection />} />
+                      <Route path="numbers" element={<NumbersSection />} />
                       <Route path="motion" element={<MotionSection />} />
                       <Route path="background" element={<BackgroundSection />} />
                       <Route path="inputs" element={<InputsSection />} />

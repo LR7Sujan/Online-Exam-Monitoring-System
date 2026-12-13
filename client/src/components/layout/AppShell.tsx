@@ -966,11 +966,13 @@ export function AppShell() {
                 {unreadCount > 0 && (
                   <span
                     data-testid="notification-bell-badge"
-                    className="absolute -top-1 -right-1 flex h-4 w-4"
+                    title={String(unreadCount)}
+                    aria-label={`${unreadCount} unread notifications`}
+                    className="absolute -top-1 -right-1 flex min-w-[18px] h-[18px]"
                   >
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-4 w-4 bg-rose-600 text-[9px] font-mono font-bold text-white items-center justify-center">
-                      {unreadCount > 9 ? '9+' : unreadCount}
+                    <span className="relative inline-flex rounded-full min-w-[18px] h-[18px] px-1 bg-rose-600 text-[9px] font-mono font-bold tabular-nums whitespace-nowrap text-white items-center justify-center">
+                      {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   </span>
                 )}

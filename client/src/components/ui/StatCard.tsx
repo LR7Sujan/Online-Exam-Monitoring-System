@@ -105,6 +105,13 @@ function Sparkline({
   );
 }
 
+function formatCompactNumber(n: number, decimals: number): string {
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (abs >= 10_000) return `${(n / 1_000).toFixed(1)}k`;
+  return decimals > 0 ? n.toFixed(decimals) : Math.round(n).toLocaleString();
+}
+
 function AnimatedNumber({
   value,
   decimals = 0,
@@ -116,13 +123,13 @@ function AnimatedNumber({
   prefix?: string;
   suffix?: string;
 }) {
-  const spring = useSpring(0, { mass: 0.8, stiffness: 75, damping: 15 });
+  const spring = useSpring(0, { stiffness: 100, damping: 24, mass: 0.8 });
   const display = useTransform(spring, (current) => {
-    return `${prefix}${current.toFixed(decimals)}${suffix}`;
+    return `${prefix}${formatCompactNumber(current, decimals)}${suffix}`;
   });
 
   const [renderedText, setRenderedText] = useState(
-    `${prefix}${value.toFixed(decimals)}${suffix}`
+    `${prefix}${formatCompactNumber(value, decimals)}${suffix}`
   );
 
   useEffect(() => {
@@ -136,7 +143,19 @@ function AnimatedNumber({
     return () => unsubscribe();
   }, [display]);
 
-  return <span className="tabular-nums font-mono">{renderedText}</span>;
+  const fullFormatted = `${prefix}${
+    decimals > 0 ? value.toFixed(decimals) : Math.round(value).toLocaleString()
+  }${suffix}`;
+
+  return (
+    <span
+      className="tabular-nums font-mono whitespace-nowrap"
+      title={fullFormatted}
+      aria-label={fullFormatted}
+    >
+      {renderedText}
+    </span>
+  );
 }
 
 export function StatCard({
@@ -163,7 +182,7 @@ export function StatCard({
           <p className="text-xs uppercase font-medium tracking-wider text-muted-foreground">
             {label}
           </p>
-          <div className="text-3xl font-bold tracking-tight text-foreground">
+          <div className="text-[clamp(1.25rem,2.4vw,1.875rem)] leading-tight font-bold tracking-tight text-foreground">
             <AnimatedNumber
               value={value}
               decimals={decimals}

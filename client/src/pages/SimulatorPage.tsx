@@ -23,7 +23,7 @@ import { GlassCard } from '../components/ui/GlassCard';
 import { NeonButton } from '../components/ui/NeonButton';
 import { StatusPill } from '../components/ui/StatusPill';
 import { TrustRing } from '../components/ui/TrustRing';
-import { QuantityStepperInput } from '../components/ui/QuantityStepperInput';
+import { SliderField } from '../components/ui/SliderField';
 import { LiveDot } from '../components/ui/LiveDot';
 import { Modal } from '../components/ui/Modal';
 import { toast } from 'sonner';
@@ -570,7 +570,7 @@ export const SimulatorPage: React.FC = () => {
         </div>
 
         {/* Sliders and Selectors Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {/* Target Exam */}
           <div className="space-y-2">
             <label className="text-xs font-medium text-foreground block">
@@ -620,71 +620,35 @@ export const SimulatorPage: React.FC = () => {
           </div>
 
           {/* Student Count Slider + Stepper */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs font-mono">
-              <span className="text-muted-foreground">CANDIDATES (N)</span>
-              <QuantityStepperInput
-                value={studentCount}
-                min={1}
-                max={60}
-                step={1}
-                size="sm"
-                disabled={isRunning}
-                widthClassName="max-w-[7.25rem]"
-                ariaLabel="Simulator candidate count"
-                onChange={setStudentCount}
-              />
-            </div>
-            <input
-              type="range"
-              min={1}
-              max={60}
-              step={1}
-              disabled={isRunning}
-              value={studentCount}
-              onChange={(e) => setStudentCount(Number(e.target.value))}
-              className="w-full accent-accent cursor-pointer disabled:opacity-50"
-            />
-            <div className="flex justify-between text-[10px] font-mono text-muted-foreground">
-              <span>1</span>
-              <span>30</span>
-              <span>60</span>
-            </div>
-          </div>
+          <SliderField
+            label="CANDIDATES (N)"
+            value={studentCount}
+            min={1}
+            max={60}
+            step={1}
+            readoutText={`${studentCount} students`}
+            ticks={['1', '30', '60']}
+            disabled={isRunning}
+            ariaLabel="Simulator candidate count"
+            readoutTestId="simulator-candidates-readout"
+            onChange={setStudentCount}
+          />
 
           {/* Speed Multiplier Slider + Stepper */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs font-mono">
-              <span className="text-muted-foreground">SPEED MULTIPLIER</span>
-              <QuantityStepperInput
-                value={speed}
-                min={0.5}
-                max={5.0}
-                step={0.5}
-                precision={1}
-                size="sm"
-                disabled={isRunning}
-                widthClassName="max-w-[7.25rem]"
-                ariaLabel="Simulator speed multiplier"
-                onChange={setSpeed}
-              />
-            </div>
-            <input
-              type="range"
-              min={0.5}
-              max={5.0}
-              step={0.5}
-              disabled={isRunning}
-              value={speed}
-              onChange={(e) => setSpeed(Number(e.target.value))}
-              className="w-full accent-emerald cursor-pointer disabled:opacity-50"
-            />
-            <div className="flex justify-between text-[10px] font-mono text-muted-foreground">
-              <span>0.5x</span>
-              <span>2.5x</span>
-              <span>5.0x</span>
-            </div>
-          </div>
+          <SliderField
+            label="SPEED MULTIPLIER"
+            value={speed}
+            min={0.5}
+            max={5.0}
+            step={0.5}
+            decimals={1}
+            unit="x"
+            ticks={['0.5x', '2.5x', '5.0x']}
+            disabled={isRunning}
+            ariaLabel="Simulator speed multiplier"
+            readoutTestId="simulator-speed-readout"
+            onChange={setSpeed}
+          />
 
           {/* Chaos Level Selector */}
           <div className="space-y-2">
