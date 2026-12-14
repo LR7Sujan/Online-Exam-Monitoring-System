@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { useState, useEffect, useCallback, useRef, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
 import {
   AlertCircle,
   KeyRound,
@@ -16,8 +16,10 @@ import {
   CheckCircle,
   RefreshCw,
 } from 'lucide-react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AuthLayout } from '../components/layout/AuthLayout';
+import { Link, useNavigate } from 'react-router-dom';
+import { AuthStage, useAuthTransition } from '../components/layout/AuthLayout';
+import { AUTH_TRANSITION_CONFIG } from '../components/auth/authTransitionConfig';
+import { useAuthMode } from '../hooks/useAuthMode';
 import { RoleSegmentedControl } from '../components/auth/RoleSegmentedControl';
 import { FloatingInput } from '../components/ui/FloatingInput';
 import { StepBounceLoader } from '../components/ui/StepBounceLoader';
@@ -72,10 +74,148 @@ function getPasswordStrength(pwd: string): { score: number; label: string; color
   return { score: 4, label: 'Strong', color: 'bg-emerald-500' };
 }
 
+function AuthFormsCoordinator({
+  activeTab,
+  switchTriggerRef,
+  signInContent,
+  registerContent,
+}: {
+  activeTab: AuthTab;
+  switchTriggerRef: React.MutableRefObject<'pointer' | 'keyboard' | null>;
+  signInContent: ReactNode;
+  registerContent: ReactNode;
+}) {
+  const { progress, isTransitioning } = useAuthTransition();
+  const fallbackProgress = useMotionValue(activeTab === 'register' ? 1 : 0);
+  const effectiveProgress = progress ?? fallbackProgress;
+
+  // Staggered, non-overlapping transforms:
+  // Sign in leaves in [0..0.40], Create account enters in [0.55..1.0] (and symmetric reverse)
+  const signinOpacity = useTransform(effectiveProgress, [0, AUTH_TRANSITION_CONFIG.signInExitEnd, 1], [1, 0, 0]);
+  const signinX = useTransform(
+    effectiveProgress,
+    [0, AUTH_TRANSITION_CONFIG.signInExitEnd, 1],
+    [0, AUTH_TRANSITION_CONFIG.formSlideOffsetPx, AUTH_TRANSITION_CONFIG.formSlideOffsetPx]
+  );
+  const registerOpacity = useTransform(effectiveProgress, [0, AUTH_TRANSITION_CONFIG.registerEnterStart, 1], [0, 0, 1]);
+  const registerX = useTransform(
+    effectiveProgress,
+    [0, AUTH_TRANSITION_CONFIG.registerEnterStart, 1],
+    [-AUTH_TRANSITION_CONFIG.formSlideOffsetPx, -AUTH_TRANSITION_CONFIG.formSlideOffsetPx, 0]
+  );
+
+  const prevTabRef = useRef<AuthTab>(activeTab);
+  const wasTransitioningRef = useRef(isTransitioning);
+  const signinLayerRef = useRef<HTMLDivElement | null>(null);
+  const registerLayerRef = useRef<HTMLDivElement | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+
+  useEffect(() => {
+    const sEl = signinLayerRef.current;
+    if (sEl) {
+      if (activeTab !== 'signin') sEl.setAttribute('inert', '');
+      else sEl.removeAttribute('inert');
+    }
+    const rEl = registerLayerRef.current;
+    if (rEl) {
+      if (activeTab !== 'register') rEl.setAttribute('inert', '');
+      else rEl.removeAttribute('inert');
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    const modeChanged = prevTabRef.current !== activeTab;
+    const justSettled = wasTransitioningRef.current && !isTransitioning;
+    prevTabRef.current = activeTab;
+    wasTransitioningRef.current = isTransitioning;
+
+    // Announce and move focus only when settled after a user-initiated switch
+    if (!isTransitioning && (justSettled || (modeChanged && switchTriggerRef.current !== null))) {
+      setLiveAnnouncement(activeTab === 'register' ? 'Create account form' : 'Sign in form');
+
+      const trigger = switchTriggerRef.current;
+      switchTriggerRef.current = null;
+      if (trigger === 'pointer') {
+        const activeEl = document.activeElement as HTMLElement | null;
+        const alreadyTypingInForm =
+          activeEl &&
+          (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
+          Boolean(activeEl.closest('[data-testid="auth-form-section"]'));
+        if (!alreadyTypingInForm) {
+          const targetId = activeTab === 'register' ? 'register-fullname' : 'login-email';
+          document.getElementById(targetId)?.focus({ preventScroll: true });
+        }
+      }
+    }
+  }, [activeTab, isTransitioning, switchTriggerRef]);
+
+  return (
+    <div className="relative">
+      <div role="status" aria-live="polite" className="sr-only">
+        {liveAnnouncement}
+      </div>
+
+      {/* Sign-in Form Layer (always mounted in React tree) */}
+      <motion.div
+        id="auth-panel-signin"
+        role="tabpanel"
+        aria-labelledby="auth-tab-signin"
+        data-testid="auth-form-signin"
+        ref={signinLayerRef}
+        aria-hidden={activeTab !== 'signin'}
+        style={
+          isTransitioning
+            ? {
+                opacity: signinOpacity,
+                x: signinX,
+                willChange: 'transform, opacity',
+              }
+            : undefined
+        }
+        className={
+          activeTab === 'signin'
+            ? 'relative'
+            : isTransitioning
+              ? 'absolute inset-0 pointer-events-none'
+              : 'hidden pointer-events-none'
+        }
+      >
+        {signInContent}
+      </motion.div>
+
+      {/* Create-account Form Layer (always mounted in React tree) */}
+      <motion.div
+        id="auth-panel-register"
+        role="tabpanel"
+        aria-labelledby="auth-tab-register"
+        data-testid="auth-form-register"
+        ref={registerLayerRef}
+        aria-hidden={activeTab !== 'register'}
+        style={
+          isTransitioning
+            ? {
+                opacity: registerOpacity,
+                x: registerX,
+                willChange: 'transform, opacity',
+              }
+            : undefined
+        }
+        className={
+          activeTab === 'register'
+            ? 'relative'
+            : isTransitioning
+              ? 'absolute inset-0 pointer-events-none'
+              : 'hidden pointer-events-none'
+        }
+      >
+        {registerContent}
+      </motion.div>
+    </div>
+  );
+}
+
 export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const queryTab = searchParams.get('tab') === 'register' ? 'register' : 'signin';
-  const [activeTab, setActiveTab] = useState<AuthTab>(initialTab ?? queryTab);
+  const { mode: activeTab, setMode } = useAuthMode(initialTab);
 
   useDocumentTitle(activeTab === 'signin' ? 'Sign In | ProctorIQ' : 'Create Account | ProctorIQ');
   const navigate = useNavigate();
@@ -89,24 +229,30 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
     }
   }, [user, navigate]);
 
-  // Synchronize query param if updated from external navigation
+  const switchTriggerRef = useRef<'pointer' | 'keyboard' | null>(null);
+  const tabBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const isMountedRef = useRef(true);
+  const inFlightRef = useRef(false);
+
   useEffect(() => {
-    if (initialTab) {
-      setActiveTab(initialTab);
-    } else if (searchParams.get('tab') === 'register') {
-      setActiveTab('register');
-    } else if (searchParams.get('tab') === 'signin') {
-      setActiveTab('signin');
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const handleTabSwitch = (tab: AuthTab, e?: MouseEvent<HTMLButtonElement>) => {
+    if (loading || inFlightRef.current || tab === activeTab) return;
+    if (e !== undefined) {
+      switchTriggerRef.current = e.detail === 0 ? 'keyboard' : 'pointer';
     }
-  }, [searchParams, initialTab]);
-
-  const prefersReducedMotion = useReducedMotion();
-  const hasSwitchedRef = useRef(false);
-
-  const handleTabSwitch = (tab: AuthTab) => {
-    hasSwitchedRef.current = true;
-    setActiveTab(tab);
-    setSearchParams(tab === 'register' ? { tab: 'register' } : {}, { replace: true });
+    // Carry over shared email field across mode switches; never carry passwords
+    if (tab === 'register' && email.trim() && !regEmail.trim()) {
+      setRegEmail(email.trim());
+    } else if (tab === 'signin' && regEmail.trim()) {
+      setEmail(regEmail.trim());
+    }
+    setMode(tab);
     setGeneralError(null);
   };
 
@@ -138,6 +284,38 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
   const [loading, setLoading] = useState(false);
 
   const strength = getPasswordStrength(regPassword);
+
+  const clearSensitiveFields = useCallback(() => {
+    setPassword('');
+    setRegPassword('');
+    setConfirmPassword('');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearSensitiveFields();
+    };
+  }, [clearSensitiveFields]);
+
+  const handleTabKeyDown = (index: number, e: KeyboardEvent<HTMLButtonElement>) => {
+    const tabs: AuthTab[] = ['signin', 'register'];
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = tabs.length - 1;
+    }
+    if (nextIndex !== null) {
+      e.preventDefault();
+      switchTriggerRef.current = 'keyboard';
+      handleTabSwitch(tabs[nextIndex]);
+      tabBtnRefs.current[nextIndex]?.focus();
+    }
+  };
 
   // Validate Sign In
   const validateSignIn = () => {
@@ -283,35 +461,41 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
 
   const handleSignInSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || inFlightRef.current) return;
     setGeneralError(null);
     setDbUnavailable(false);
 
     if (!validateSignIn()) return;
 
+    inFlightRef.current = true;
     setLoading(true);
     try {
       const data = await api.post<AuthResponse>('/auth/login', {
         email,
         password,
       });
+      if (!isMountedRef.current) return;
       setAuth(data.token, data.user, rememberMe);
+      clearSensitiveFields();
       navigate('/home');
     } catch (err) {
+      if (!isMountedRef.current) return;
       handleAuthError(err, 'Authentication failed.');
     } finally {
-      setLoading(false);
+      inFlightRef.current = false;
+      if (isMountedRef.current) setLoading(false);
     }
   };
 
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || inFlightRef.current) return;
     setGeneralError(null);
     setDbUnavailable(false);
 
     if (!validateRegister()) return;
 
+    inFlightRef.current = true;
     setLoading(true);
     try {
       const data = await api.post<AuthResponse>('/auth/register', {
@@ -319,12 +503,16 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
         email: regEmail.trim(),
         password: regPassword,
       });
+      if (!isMountedRef.current) return;
       setAuth(data.token, data.user, true);
+      clearSensitiveFields();
       navigate('/home');
     } catch (err) {
+      if (!isMountedRef.current) return;
       handleAuthError(err, 'Registration failed.');
     } finally {
-      setLoading(false);
+      inFlightRef.current = false;
+      if (isMountedRef.current) setLoading(false);
     }
   };
 
@@ -340,22 +528,31 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
   };
 
   return (
-    <AuthLayout mode={activeTab}>
-      <motion.div
-        initial={false}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: prefersReducedMotion ? 0 : 0.3 }}
-        className="rounded-3xl border border-[var(--auth-card-border)] bg-[var(--auth-card-bg)] backdrop-blur-2xl p-5 shadow-[var(--auth-card-shadow)] space-y-3 relative overflow-hidden"
-      >
+    <AuthStage mode={activeTab}>
+      <div className="rounded-3xl border border-[var(--auth-card-border)] bg-[var(--auth-card-bg)] backdrop-blur-2xl p-5 shadow-[var(--auth-card-shadow)] space-y-3 relative overflow-hidden">
         {/* Top ambient highlight line */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-from via-accent-via to-accent-to" />
 
         {/* Unified Segmented Switch: Sign in | Create account */}
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-elevated border border-border">
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-elevated border border-border"
+        >
           <button
+            ref={(el) => {
+              tabBtnRefs.current[0] = el;
+            }}
+            id="auth-tab-signin"
             type="button"
-            onClick={() => handleTabSwitch('signin')}
-            className={`relative min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer ${
+            role="tab"
+            aria-selected={activeTab === 'signin'}
+            aria-controls="auth-panel-signin"
+            tabIndex={activeTab === 'signin' ? 0 : -1}
+            disabled={loading}
+            onClick={(e) => handleTabSwitch('signin', e)}
+            onKeyDown={(e) => handleTabKeyDown(0, e)}
+            className={`relative min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 disabled:opacity-60 disabled:cursor-not-allowed ${
               activeTab === 'signin'
                 ? 'text-accent-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -372,9 +569,19 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
           </button>
 
           <button
+            ref={(el) => {
+              tabBtnRefs.current[1] = el;
+            }}
+            id="auth-tab-register"
             type="button"
-            onClick={() => handleTabSwitch('register')}
-            className={`relative min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer ${
+            role="tab"
+            aria-selected={activeTab === 'register'}
+            aria-controls="auth-panel-register"
+            tabIndex={activeTab === 'register' ? 0 : -1}
+            disabled={loading}
+            onClick={(e) => handleTabSwitch('register', e)}
+            onKeyDown={(e) => handleTabKeyDown(1, e)}
+            className={`relative min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors select-none text-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 disabled:opacity-60 disabled:cursor-not-allowed ${
               activeTab === 'register'
                 ? 'text-accent-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -445,17 +652,11 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
           )}
         </AnimatePresence>
 
-        {/* ============================================================== */}
-        {/* TAB 1: SIGN IN FORM                                            */}
-        {/* ============================================================== */}
-        {activeTab === 'signin' && (
-          <motion.div
-            key="auth-tab-signin"
-            initial={hasSwitchedRef.current && !prefersReducedMotion ? { opacity: 0, x: -24 } : false}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.72, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-3"
-          >
+        <AuthFormsCoordinator
+          activeTab={activeTab}
+          switchTriggerRef={switchTriggerRef}
+          signInContent={
+            <div className="space-y-3">
             {/* Role Selection Tabs */}
             <div className="space-y-1">
               <div className="text-[11px] font-medium text-muted-foreground">
@@ -629,22 +830,14 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
               </AnimatePresence>
             </div>
             )}
-          </motion.div>
-        )}
-
-        {/* ============================================================== */}
-        {/* TAB 2: CREATE ACCOUNT FORM                                     */}
-        {/* ============================================================== */}
-        {activeTab === 'register' && (
-          <motion.form
-            key="auth-tab-register"
-            initial={hasSwitchedRef.current && !prefersReducedMotion ? { opacity: 0, x: 24 } : false}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.72, ease: [0.22, 1, 0.36, 1] }}
-            onSubmit={handleRegisterSubmit}
-            className="space-y-2.5"
-            noValidate
-          >
+            </div>
+          }
+          registerContent={
+            <form
+              onSubmit={handleRegisterSubmit}
+              className="space-y-2.5"
+              noValidate
+            >
             {/* Full Name */}
             <div className="space-y-0.5">
               <FloatingInput
@@ -807,9 +1000,21 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
                 </>
               )}
             </button>
-          </motion.form>
-        )}
-      </motion.div>
-    </AuthLayout>
+
+            {loading && (
+              <div className="pt-2 flex justify-center">
+                <StepBounceLoader
+                  size="sm"
+                  delayMs={120}
+                  label="Provisioning..."
+                  caption="Creating candidate account..."
+                />
+              </div>
+            )}
+            </form>
+          }
+        />
+      </div>
+    </AuthStage>
   );
 }
