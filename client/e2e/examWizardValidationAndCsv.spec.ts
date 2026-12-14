@@ -4,17 +4,16 @@ test.describe('Exam Wizard Required-Field Validation & CSV Import', () => {
   test.beforeEach(async ({ page }) => {
     // Login as Admin
     await page.goto('/login');
-    await expect(page.locator('text=ProctorIQ Access')).toBeVisible({ timeout: 10000 });
-    await page.fill('input[type="email"]', 'admin@proctoriq.io');
-    await page.fill('input[type="password"]', 'ProctorIQ#2026');
-    await page.click('button:has-text("Authenticate & Enter Console")');
+    await expect(page.locator('#login-email')).toBeVisible({ timeout: 10000 });
+    await page.fill('#login-email', 'admin@proctoriq.io');
+    await page.fill('#login-password', 'ProctorIQ#2026');
+    await page.locator('form').first().locator('button[type="submit"]').click();
 
-    await page.waitForURL('**/home', { timeout: 15000 });
+    await page.waitForURL(/\/(home|admin)/, { timeout: 15000 });
     await page.goto('/admin');
-    await expect(page.locator('text=Administrator Console')).toBeVisible();
-
-    // Switch to Exam Manager Tab
-    await page.click('button:has-text("Exam Manager")');
+    const examCatalogTab = page.getByText(/Exam Catalog/i).first();
+    await expect(examCatalogTab).toBeVisible({ timeout: 15000 });
+    await examCatalogTab.click();
     await expect(page.locator('text=Curated Assessment Directory')).toBeVisible({ timeout: 10000 });
   });
 
@@ -67,7 +66,7 @@ test.describe('Exam Wizard Required-Field Validation & CSV Import', () => {
 
     // "Before you can publish" panel opens!
     await expect(page.locator('text=Before you can publish')).toBeVisible();
-    await expect(page.locator('text=At least 1 question is required to publish an assessment')).toBeVisible();
+    await expect(page.locator('text=Curated Questions: 0 staged. Add at least 1')).toBeVisible();
 
     // Click "Fix field" link -> jumps to step 3 and focuses question prompt
     await page.click('button:has-text("Curated Questions")');
@@ -125,10 +124,10 @@ test.describe('Exam Wizard Required-Field Validation & CSV Import', () => {
     await page.click('button:has-text("Insert Example CSV")');
 
     // Click Parse
-    await page.click('button:has-text("Parse & Stage Questions")');
+    await page.click('button:has-text("Preview & Validate CSV")');
 
     // Preview table must be visible with summary strip
-    await expect(page.locator('text=2 valid, 0 invalid rows found')).toBeVisible();
+    await expect(page.locator('text=2 valid, 0 invalid, 0 duplicates found')).toBeVisible();
     await expect(page.locator('text=Atomicity Consistency Isolation Durability')).toBeVisible();
     await expect(page.locator('text=Which isolation level prevents dirty reads')).toBeVisible();
 
