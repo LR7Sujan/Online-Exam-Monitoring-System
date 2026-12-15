@@ -269,6 +269,17 @@ export const StudentTile = memo(function StudentTile({
               )
             )}
 
+            {session.sensors?.advisoryNote && (
+              <span
+                data-testid="tile-possible-phone-badge"
+                title={session.sensors.advisoryNote}
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500 max-w-full truncate"
+              >
+                <AlertTriangle className="w-2.5 h-2.5 shrink-0 text-amber-500" />
+                <span className="truncate">{session.sensors.advisoryNote}</span>
+              </span>
+            )}
+
             {session.sensors && session.sensors.face?.state === 'unavailable' && (
               <span
                 data-testid="tile-face-unavailable-badge"

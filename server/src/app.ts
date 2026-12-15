@@ -9,7 +9,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import swaggerUi from 'swagger-ui-express';
 import { queryRows, getDbHealth } from './config/db.js';
 import { verifySignedSnapshotUrl } from './services/snapshotSigner.js';
-import { env } from './config/env.js';
+import { env, validateRequiredStartupEnv } from './config/env.js';
 import { openApiSpec } from './docs/openapi.js';
 import { getMailHealth } from './services/mailService.js';
 import { getMigrationStatus } from './services/migrationStatus.js';
@@ -209,6 +209,7 @@ export function createApp() {
   );
 
   app.get('/api/health', async (_req, res) => {
+    const envCheck = validateRequiredStartupEnv(process.env, env.NODE_ENV);
     const dbHealth = await getDbHealth();
     const mailHealth = getMailHealth();
     const migrationStatus = dbHealth.connected
@@ -224,6 +225,24 @@ export function createApp() {
       appliedMigrations: migrationStatus.appliedCount,
       totalMigrations: migrationStatus.totalCount,
       pendingMigrations: migrationStatus.pendingMigrations,
+      checks: {
+        env: {
+          ok: envCheck.valid,
+          missing: envCheck.missing,
+          invalid: envCheck.invalid,
+        },
+        database: {
+          ok: dbHealth.connected,
+          host: env.DB_HOST,
+          port: env.DB_PORT,
+          name: env.DB_NAME,
+        },
+        migrations: {
+          ok: migrationStatus.status === 'up_to_date',
+          status: migrationStatus.status,
+          pending: migrationStatus.pendingMigrations,
+        },
+      },
       pingMs: dbHealth.pingMs ?? 0,
       time: new Date().toISOString(),
       region: process.env.VERCEL_REGION || process.env.AWS_REGION || 'local',

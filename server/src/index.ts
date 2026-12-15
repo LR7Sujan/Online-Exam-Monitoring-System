@@ -25,9 +25,11 @@ export async function bootstrap(): Promise<void> {
     if (!envCheck.valid) {
       const parts: string[] = [];
       if (envCheck.missing.length > 0) {
+        console.error(`[STARTUP CHECK FAILED] Missing environment variables: ${envCheck.missing.join(', ')}`);
         parts.push(`missing: ${envCheck.missing.join(', ')}`);
       }
       if (envCheck.invalid.length > 0) {
+        console.error(`[STARTUP CHECK FAILED] Invalid/default environment variables: ${envCheck.invalid.join(', ')}`);
         parts.push(`invalid/default: ${envCheck.invalid.join(', ')}`);
       }
       isBootstrapped = false;
@@ -44,12 +46,12 @@ export async function bootstrap(): Promise<void> {
   // Wait for database with exponential backoff up to 60s
   const health = await waitForDatabase({ maxWaitMs: env.NODE_ENV === 'test' ? 15000 : 60000, initialDelayMs: 500 });
   if (!health.connected) {
-    const msg = `MySQL not reachable at ${env.DB_HOST}:${env.DB_PORT}. Start the MySQL service (services.msc > MySQL84) or check .env`;
+    const msg = `MySQL unreachable at ${env.DB_HOST}:${env.DB_PORT} (${env.DB_NAME}). Start the MySQL service (services.msc > MySQL84) or check .env`;
+    console.error(`[STARTUP CHECK FAILED] ${msg}`);
     if (enforceStrict) {
       isBootstrapped = false;
       throw new Error(`[FATAL] ${msg}`);
     }
-    console.error(`\x1b[31m[ProctorIQ Database Offline]\x1b[0m ${msg}`);
   } else {
     console.log(
       `\x1b[32m[ProctorIQ Database Ready]\x1b[0m Connected to MySQL at ${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME} (MySQL v${health.version}, Triggers: ${health.triggersCount}, Procedures: ${health.proceduresCount})`
@@ -58,6 +60,7 @@ export async function bootstrap(): Promise<void> {
     if (enforceStrict) {
       const migStatus = await getMigrationStatus();
       if (migStatus.status === 'pending') {
+        console.error(`[STARTUP CHECK FAILED] Pending migrations: ${migStatus.pendingMigrations.join(', ')}`);
         isBootstrapped = false;
         throw new Error(
           `[FATAL] Pending database migrations (${migStatus.pendingMigrations.join(', ')}). Run "npm run db:migrate" before starting the API.`

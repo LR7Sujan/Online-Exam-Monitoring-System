@@ -17,6 +17,9 @@ const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage').
 const VerifyOtpPage = lazy(() => import('./pages/auth/VerifyOtpPage').then((m) => ({ default: m.VerifyOtpPage })));
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 const AccessDeniedPage = lazy(() => import('./pages/AccessDeniedPage').then((m) => ({ default: m.AccessDeniedPage })));
+const PhoneLabPage = import.meta.env.DEV
+  ? lazy(() => import('./pages/dev/PhoneLabPage').then((m) => ({ default: m.PhoneLabPage })))
+  : null;
 
 // Lazy-loaded Styleguide documentation routes
 const StyleguideLayout = lazy(() => import('./pages/styleguide/StyleguideLayout').then((m) => ({ default: m.StyleguideLayout })));
@@ -110,6 +113,9 @@ export function App() {
                   <Route path="/verify-otp" element={<VerifyOtpPage />} />
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="/access-denied" element={<AccessDeniedPage />} />
+                  {import.meta.env.DEV && PhoneLabPage && (
+                    <Route path="/dev/phone-lab" element={<PhoneLabPage />} />
+                  )}
 
                   {/* Exam session room standalone for fullscreen distraction-free kiosk */}
                   <Route

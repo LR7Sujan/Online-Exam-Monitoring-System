@@ -23,6 +23,8 @@ import { TrustRing } from '../ui/TrustRing';
 import { Skeleton } from '../ui/Skeleton';
 import { ErrorState } from '../ui/EmptyState';
 import { QuantityStepperInput } from '../ui/QuantityStepperInput';
+import { NumberField } from '../ui/NumberField';
+import { SliderField } from '../ui/SliderField';
 import { api } from '../../lib/api';
 import type { ViolationType } from '../../types/domain';
 
@@ -79,24 +81,56 @@ export function ViolationRulesManager() {
   // Query System Settings
   const settingsQuery = useQuery({
     queryKey: ['system-settings'],
-    queryFn: () => api.get<Record<string, string>>('/settings'),
+    queryFn: () => api.get<Record<string, string | number | boolean>>('/settings'),
   });
 
-  const [localPhoneThreshold, setLocalPhoneThreshold] = useState<number | null>(null);
+  const [localHighThreshold, setLocalHighThreshold] = useState<number | null>(null);
+  const [localModerateThreshold, setLocalModerateThreshold] = useState<number | null>(null);
+  const [localConfirmFrames, setLocalConfirmFrames] = useState<number | null>(null);
+  const [localIgnoreStatic, setLocalIgnoreStatic] = useState<boolean | null>(null);
+  const [localAdvancedSignals, setLocalAdvancedSignals] = useState<boolean | null>(null);
   const [saveThresholdSuccess, setSaveThresholdSuccess] = useState(false);
 
-  const phoneThreshold =
-    localPhoneThreshold ??
-    (settingsQuery.data?.phone_confidence_threshold
+  const phoneHighThreshold =
+    localHighThreshold ??
+    (settingsQuery.data?.phone_high_threshold != null
+      ? Number(settingsQuery.data.phone_high_threshold)
+      : settingsQuery.data?.phone_confidence_threshold != null
       ? Number(settingsQuery.data.phone_confidence_threshold)
-      : 0.6);
+      : 0.7);
+
+  const phoneModerateThreshold =
+    localModerateThreshold ??
+    (settingsQuery.data?.phone_moderate_threshold != null
+      ? Number(settingsQuery.data.phone_moderate_threshold)
+      : 0.4);
+
+  const phoneConfirmFrames =
+    localConfirmFrames ??
+    (settingsQuery.data?.phone_confirmation_frames != null
+      ? Number(settingsQuery.data.phone_confirmation_frames)
+      : 2);
+
+  const phoneIgnoreStatic =
+    localIgnoreStatic ??
+    (settingsQuery.data?.phone_ignore_static_objects !== undefined
+      ? settingsQuery.data.phone_ignore_static_objects !== false &&
+        settingsQuery.data.phone_ignore_static_objects !== 'false'
+      : true);
+
+  const phoneAdvancedSignals =
+    localAdvancedSignals ??
+    (settingsQuery.data?.phone_advanced_signals === true ||
+      settingsQuery.data?.phone_advanced_signals === 'true');
 
   const updateSettingMutation = useMutation({
-    mutationFn: (val: number) =>
-      api.patch('/settings', {
-        key: 'phone_confidence_threshold',
-        value: val.toFixed(2),
-      }),
+    mutationFn: (payload: {
+      phoneHighThreshold: number;
+      phoneModerateThreshold: number;
+      phoneConfirmationFrames: number;
+      phoneIgnoreStaticObjects: boolean;
+      phoneAdvancedSignals: boolean;
+    }) => api.patch('/settings', payload),
     onSuccess: () => {
       setSaveThresholdSuccess(true);
       setTimeout(() => setSaveThresholdSuccess(false), 2000);
@@ -195,37 +229,28 @@ export function ViolationRulesManager() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* 2. EDITABLE PENALTY WEIGHTS TABLE (left 7 cols) */}
         <div className="lg:col-span-7 rounded-2xl border border-border bg-surface p-5 shadow-sm space-y-4">
-          {/* Instant Phone Detection Threshold Setting */}
-          <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Phone Detection Card */}
+          <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-rose-400" />
                 <span className="text-xs font-bold font-mono text-foreground uppercase tracking-wide">
-                  Instant Phone Detection Threshold
+                  Phone Detection
                 </span>
               </div>
-              <span className="text-xs font-mono font-bold text-rose-400 px-2 py-0.5 rounded bg-rose-500/10">
-                {(phoneThreshold * 100).toFixed(0)}% Confidence
-              </span>
-            </div>
-            <p className="text-[11px] font-mono text-muted-foreground">
-              Single-frame neural trigger threshold (0.40 - 0.90). Penalizes immediately in 1 frame without waiting when score meets or exceeds this setting.
-            </p>
-            <div className="flex items-center gap-4">
-              <input
-                type="range"
-                min="0.40"
-                max="0.90"
-                step="0.05"
-                value={phoneThreshold}
-                onChange={(e) => setLocalPhoneThreshold(parseFloat(e.target.value))}
-                className="w-full accent-rose-500 cursor-pointer"
-              />
               <button
                 type="button"
-                onClick={() => updateSettingMutation.mutate(phoneThreshold)}
+                onClick={() =>
+                  updateSettingMutation.mutate({
+                    phoneHighThreshold,
+                    phoneModerateThreshold: Math.min(phoneModerateThreshold, phoneHighThreshold),
+                    phoneConfirmationFrames: phoneConfirmFrames,
+                    phoneIgnoreStaticObjects: phoneIgnoreStatic,
+                    phoneAdvancedSignals,
+                  })
+                }
                 disabled={updateSettingMutation.isPending}
-                className="shrink-0 px-3 py-1 text-xs font-mono font-semibold rounded-lg bg-rose-500 text-white hover:bg-rose-600 disabled:opacity-50 transition-colors cursor-pointer flex items-center gap-1.5"
+                className="shrink-0 px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-rose-500 text-white hover:bg-rose-600 disabled:opacity-50 transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 {saveThresholdSuccess ? (
                   <>
@@ -235,9 +260,70 @@ export function ViolationRulesManager() {
                 ) : updateSettingMutation.isPending ? (
                   <span>Saving...</span>
                 ) : (
-                  <span>Save</span>
+                  <span>Save Phone Rules</span>
                 )}
               </button>
+            </div>
+
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              <strong>Trade-off:</strong> Lowering thresholds or confirmation frames catches brief or angled phones faster, but increases false alarms from remotes, wallets, or screen glare. Raising them reduces false alarms at the cost of missing subtle appearances.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <SliderField
+                label="Immediate Trigger Threshold"
+                value={phoneHighThreshold}
+                min={0.5}
+                max={0.95}
+                step={0.05}
+                decimals={2}
+                onChange={(val) => setLocalHighThreshold(val)}
+              />
+              <SliderField
+                label="Tracked Moderate Threshold"
+                value={phoneModerateThreshold}
+                min={0.25}
+                max={0.65}
+                step={0.05}
+                decimals={2}
+                onChange={(val) => setLocalModerateThreshold(val)}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-mono text-foreground">Confirmation Frames</span>
+                <NumberField
+                  id="phone-confirmation-frames"
+                  aria-label="Phone confirmation frames"
+                  value={phoneConfirmFrames}
+                  min={1}
+                  max={5}
+                  step={1}
+                  decimals={0}
+                  onChange={(val) => setLocalConfirmFrames(Math.round(val))}
+                />
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-mono text-foreground">
+                <input
+                  type="checkbox"
+                  checked={phoneIgnoreStatic}
+                  onChange={(e) => setLocalIgnoreStatic(e.target.checked)}
+                  className="w-4 h-4 rounded border-border accent-rose-500 cursor-pointer"
+                />
+                <span>Ignore static desk objects (note once)</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-mono text-foreground">
+                <input
+                  type="checkbox"
+                  checked={phoneAdvancedSignals}
+                  onChange={(e) => setLocalAdvancedSignals(e.target.checked)}
+                  className="w-4 h-4 rounded border-border accent-amber-500 cursor-pointer"
+                />
+                <span>Advanced signals (&ldquo;Possible phone&rdquo; advisory note, no penalty)</span>
+              </label>
             </div>
           </div>
 

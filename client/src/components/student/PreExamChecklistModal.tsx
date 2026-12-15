@@ -48,6 +48,7 @@ export function PreExamChecklistModal({
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [faceTrackerStatus, setFaceTrackerStatus] = useState<FaceTrackerStatus>('starting');
+  const [phoneTrackerStatus, setPhoneTrackerStatus] = useState<FaceTrackerStatus>('starting');
   const [calibrationState, setCalibrationState] = useState<'idle' | 'calibrating' | 'calibrated' | 'poor_lighting'>('idle');
   const [calibrationProgress, setCalibrationProgress] = useState<number>(0);
   const [calibrationSeed, setCalibrationSeed] = useState<number>(0);
@@ -185,7 +186,7 @@ export function PreExamChecklistModal({
         throw new Error('MediaDevices API unavailable in current environment');
       }
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
         audio: true,
       });
 
@@ -302,6 +303,12 @@ export function PreExamChecklistModal({
     setCalibrationState('calibrating');
     setCalibrationProgress(0);
     setFaceTrackerStatus('starting');
+    setPhoneTrackerStatus('starting');
+
+    detectorWorkerClient.initPhoneDetector().then((pStatus) => {
+      if (cancelled) return;
+      setPhoneTrackerStatus(pStatus);
+    });
 
     detectorWorkerClient.initFaceLandmarker().then((status) => {
       if (cancelled) return;
@@ -664,20 +671,37 @@ export function PreExamChecklistModal({
                   )}
 
                   {cameraActive && (
-                    <div className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/85 border border-border text-[10px] font-mono text-foreground backdrop-blur-md" data-testid="face-tracking-status">
-                      <LiveDot
-                        color={faceTrackerStatus === 'active' ? 'emerald' : faceTrackerStatus === 'unavailable' ? 'rose' : 'amber'}
-                        size="sm"
-                        pulse={faceTrackerStatus === 'starting'}
-                      />
-                      <span>
-                        Face tracking:{' '}
-                        {faceTrackerStatus === 'active'
-                          ? 'Active'
-                          : faceTrackerStatus === 'unavailable'
-                            ? 'Unavailable'
-                            : 'Starting'}
-                      </span>
+                    <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/85 border border-border text-[10px] font-mono text-foreground backdrop-blur-md" data-testid="face-tracking-status">
+                        <LiveDot
+                          color={faceTrackerStatus === 'active' ? 'emerald' : faceTrackerStatus === 'unavailable' ? 'rose' : 'amber'}
+                          size="sm"
+                          pulse={faceTrackerStatus === 'starting'}
+                        />
+                        <span>
+                          Face tracking:{' '}
+                          {faceTrackerStatus === 'active'
+                            ? 'Active'
+                            : faceTrackerStatus === 'unavailable'
+                              ? 'Unavailable'
+                              : 'Starting'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/85 border border-border text-[10px] font-mono text-foreground backdrop-blur-md" data-testid="phone-detector-status">
+                        <LiveDot
+                          color={phoneTrackerStatus === 'active' ? 'emerald' : phoneTrackerStatus === 'unavailable' ? 'rose' : 'amber'}
+                          size="sm"
+                          pulse={phoneTrackerStatus === 'starting'}
+                        />
+                        <span>
+                          Phone check:{' '}
+                          {phoneTrackerStatus === 'active'
+                            ? 'Active'
+                            : phoneTrackerStatus === 'unavailable'
+                              ? 'Unavailable'
+                              : 'Starting'}
+                        </span>
+                      </div>
                     </div>
                   )}
 

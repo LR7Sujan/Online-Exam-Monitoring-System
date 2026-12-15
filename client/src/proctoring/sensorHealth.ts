@@ -3,6 +3,8 @@ export type SensorState = 'active' | 'starting' | 'paused' | 'unavailable';
 export interface SensorHealth {
   state: SensorState;
   reason: string;
+  inferenceMs?: number;
+  fps?: number;
 }
 
 export interface SessionSensorsSnapshot {
@@ -10,6 +12,7 @@ export interface SessionSensorsSnapshot {
   microphone: SensorHealth;
   face: SensorHealth;
   phone: SensorHealth;
+  advisoryNote?: string;
   updatedAt: string;
 }
 

@@ -1,16 +1,30 @@
-import { FaceLandmarker, FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import * as ort from 'onnxruntime-web';
 import {
   extractHeadPoseFromMatrix,
   extractLipAndFaceMetrics,
   type HeadPoseAngles,
   type LipMetrics,
 } from '../proctoring/headAndLipMath';
+import {
+  decodeYoloxPhoneCandidates,
+  nonMaxSuppression,
+  YOLOX_INPUT_SIZE,
+  type YoloxRoi,
+} from '../proctoring/yoloxPostprocess';
 
 interface DetectPhoneMessage {
   id: number;
   type: 'DETECT_PHONE';
   bitmap: ImageBitmap;
   threshold?: number;
+  highThreshold?: number;
+  enableRoiPass?: boolean;
+}
+
+interface InitPhoneDetectorMessage {
+  id: number;
+  type: 'INIT_PHONE_DETECTOR';
 }
 
 interface DetectFaceMessage {
@@ -33,6 +47,7 @@ interface AnalyzeFaceMessage {
 
 type WorkerMessage =
   | DetectPhoneMessage
+  | InitPhoneDetectorMessage
   | DetectFaceMessage
   | InitFaceLandmarkerMessage
   | AnalyzeFaceMessage;
@@ -49,8 +64,11 @@ export interface AnalyzeFaceWorkerResult {
 }
 
 let visionFilesetPromise: Promise<Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>> | null = null;
-let objectDetector: ObjectDetector | null = null;
-let objectInitPromise: Promise<ObjectDetector> | null = null;
+let yoloxSession: ort.InferenceSession | null = null;
+let yoloxRuntime: 'webgpu' | 'wasm' = 'wasm';
+let yoloxInitPromise: Promise<{ session: ort.InferenceSession; runtime: 'webgpu' | 'wasm' }> | null = null;
+let yoloxCanvas: OffscreenCanvas | null = null;
+let yoloxCtx: OffscreenCanvasRenderingContext2D | null = null;
 let faceLandmarker: FaceLandmarker | null = null;
 let faceInitPromise: Promise<FaceLandmarker> | null = null;
 let lastVideoTimestampMs = 0;
@@ -77,33 +95,129 @@ function getLocalWasmFileset() {
   return visionFilesetPromise;
 }
 
-async function getWorkerObjectDetector(): Promise<ObjectDetector> {
-  if (objectDetector) return objectDetector;
-  if (objectInitPromise) return objectInitPromise;
+async function getYoloxPhoneSession(): Promise<{ session: ort.InferenceSession; runtime: 'webgpu' | 'wasm' }> {
+  if (yoloxSession) return { session: yoloxSession, runtime: yoloxRuntime };
+  if (yoloxInitPromise) return yoloxInitPromise;
 
-  objectInitPromise = (async () => {
+  yoloxInitPromise = (async () => {
     try {
-      const wasmFileset = await getLocalWasmFileset();
-      const detector = await ObjectDetector.createFromOptions(wasmFileset, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite',
-        },
-        scoreThreshold: 0.35,
-        runningMode: 'IMAGE',
-        categoryAllowlist: ['cell phone'],
+      ort.env.wasm.wasmPaths = `${self.location.origin}/ort/`;
+      ort.env.wasm.numThreads = 1;
+
+      const navGpu = (self.navigator as Navigator & { gpu?: { requestAdapter: () => Promise<unknown> } })?.gpu;
+      const hasWebGpu = Boolean(navGpu && (await navGpu.requestAdapter().catch(() => null)));
+
+      if (hasWebGpu) {
+        try {
+          const tinyUrl = `${self.location.origin}/models/yolox_tiny.onnx`;
+          const sess = await ort.InferenceSession.create(tinyUrl, {
+            executionProviders: ['webgpu'],
+            graphOptimizationLevel: 'all',
+          });
+          yoloxSession = sess;
+          yoloxRuntime = 'webgpu';
+          return { session: sess, runtime: 'webgpu' as const };
+        } catch (gpuErr) {
+          console.warn('[WorkerDetector] WebGPU YOLOX-Tiny failed, falling back to WASM YOLOX-Nano:', gpuErr);
+        }
+      }
+
+      const nanoUrl = `${self.location.origin}/models/yolox_nano.onnx`;
+      const sess = await ort.InferenceSession.create(nanoUrl, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all',
       });
-      objectDetector = detector;
-      return detector;
+      yoloxSession = sess;
+      yoloxRuntime = 'wasm';
+      return { session: sess, runtime: 'wasm' as const };
     } catch (err) {
-      console.warn('[WorkerDetector] Failed to init MediaPipe ObjectDetector in worker:', err);
+      console.warn('[WorkerDetector] Failed to init YOLOX ONNX session in worker:', err);
       throw err;
     } finally {
-      objectInitPromise = null;
+      yoloxInitPromise = null;
     }
   })();
 
-  return objectInitPromise;
+  return yoloxInitPromise;
+}
+
+let yoloxRoiCycle = 0;
+
+function preprocessYoloxBitmap(bitmap: ImageBitmap, roi?: YoloxRoi): ort.Tensor {
+  if (!yoloxCanvas) {
+    yoloxCanvas = new OffscreenCanvas(YOLOX_INPUT_SIZE, YOLOX_INPUT_SIZE);
+    yoloxCtx = yoloxCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  const ctx = yoloxCtx!;
+  const vw = roi ? roi.width : bitmap.width || YOLOX_INPUT_SIZE;
+  const vh = roi ? roi.height : bitmap.height || YOLOX_INPUT_SIZE;
+  const scale = Math.min(YOLOX_INPUT_SIZE / vw, YOLOX_INPUT_SIZE / vh);
+  const nw = Math.round(vw * scale);
+  const nh = Math.round(vh * scale);
+
+  ctx.fillStyle = 'rgb(114, 114, 114)';
+  ctx.fillRect(0, 0, YOLOX_INPUT_SIZE, YOLOX_INPUT_SIZE);
+  if (roi) {
+    ctx.drawImage(bitmap, roi.x, roi.y, roi.width, roi.height, 0, 0, nw, nh);
+  } else {
+    ctx.drawImage(bitmap, 0, 0, nw, nh);
+  }
+
+  const img = ctx.getImageData(0, 0, YOLOX_INPUT_SIZE, YOLOX_INPUT_SIZE).data;
+  const hw = YOLOX_INPUT_SIZE * YOLOX_INPUT_SIZE;
+  const arr = new Float32Array(3 * hw);
+  for (let i = 0; i < hw; i++) {
+    const p = i * 4;
+    // Megvii YOLOX ONNX expects BGR 0..255
+    arr[i] = img[p + 2];
+    arr[hw + i] = img[p + 1];
+    arr[2 * hw + i] = img[p];
+  }
+  return new ort.Tensor('float32', arr, [1, 3, YOLOX_INPUT_SIZE, YOLOX_INPUT_SIZE]);
+}
+
+function selectZoomRoi(vw: number, vh: number, cycle: number): YoloxRoi {
+  // Cycle through lower half (hands/phone area) and left/right edges
+  const mode = cycle % 3;
+  if (mode === 0) {
+    return { x: 0, y: Math.round(vh * 0.35), width: vw, height: Math.round(vh * 0.65) };
+  }
+  if (mode === 1) {
+    return { x: 0, y: Math.round(vh * 0.2), width: Math.round(vw * 0.6), height: Math.round(vh * 0.8) };
+  }
+  return { x: Math.round(vw * 0.4), y: Math.round(vh * 0.2), width: Math.round(vw * 0.6), height: Math.round(vh * 0.8) };
+}
+
+function estimateGlareLikelihood(
+  box: { x: number; y: number; width: number; height: number },
+  vw: number,
+  vh: number
+): number {
+  if (!yoloxCtx) return 0;
+  const scale = Math.min(YOLOX_INPUT_SIZE / Math.max(1, vw), YOLOX_INPUT_SIZE / Math.max(1, vh));
+  const sx = Math.max(0, Math.floor(box.x * scale));
+  const sy = Math.max(0, Math.floor(box.y * scale));
+  const sw = Math.max(2, Math.min(YOLOX_INPUT_SIZE - sx, Math.floor(box.width * scale)));
+  const sh = Math.max(2, Math.min(YOLOX_INPUT_SIZE - sy, Math.floor(box.height * scale)));
+  try {
+    const data = yoloxCtx.getImageData(sx, sy, sw, sh).data;
+    let glarePixels = 0;
+    let total = 0;
+    for (let i = 0; i < data.length; i += 16) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      if (max > 235 && max - min < 22) {
+        glarePixels += 1;
+      }
+      total += 1;
+    }
+    return total > 0 ? Number((glarePixels / total).toFixed(3)) : 0;
+  } catch {
+    return 0;
+  }
 }
 
 async function getWorkerFaceLandmarker(): Promise<FaceLandmarker> {
@@ -273,48 +387,106 @@ self.onmessage = async (e: MessageEvent<WorkerMessage>) => {
     return;
   }
 
-  if (data.type === 'DETECT_PHONE') {
-    const { id, bitmap, threshold = 0.6 } = data;
+  if (data.type === 'INIT_PHONE_DETECTOR') {
+    const { id } = data;
     try {
-      const detector = await getWorkerObjectDetector();
-      const results = detector.detect(bitmap);
+      const { runtime } = await getYoloxPhoneSession();
+      self.postMessage({
+        id,
+        type: 'INIT_PHONE_DETECTOR_RESULT',
+        result: { ready: true, runtime },
+      });
+    } catch (err: unknown) {
+      self.postMessage({
+        id,
+        type: 'INIT_PHONE_DETECTOR_RESULT',
+        error: err instanceof Error ? err.message : String(err),
+        result: { ready: false },
+      });
+    }
+    return;
+  }
 
-      let detected = false;
-      let maxScore = 0;
-      let matchedBox: { x: number; y: number; width: number; height: number; score?: number } | undefined;
+  if (data.type === 'DETECT_PHONE') {
+    const {
+      id,
+      bitmap,
+      threshold = 0.4,
+      highThreshold = 0.7,
+      enableRoiPass = true,
+    } = data;
+    const t0 = performance.now();
+    try {
+      const { session, runtime } = await getYoloxPhoneSession();
+      const vw = bitmap.width || YOLOX_INPUT_SIZE;
+      const vh = bitmap.height || YOLOX_INPUT_SIZE;
 
-      if (results?.detections && results.detections.length > 0) {
-        for (const d of results.detections) {
-          const cat = d.categories?.[0];
-          const catName = (cat?.categoryName || '').toLowerCase();
-          const score = cat?.score ?? 0;
+      const tensor = preprocessYoloxBitmap(bitmap);
+      const outMap = await session.run({ [session.inputNames[0]]: tensor });
+      const out = outMap[session.outputNames[0]];
+      let candidates = decodeYoloxPhoneCandidates(
+        out.data as Float32Array,
+        out.dims[1],
+        out.dims[2],
+        vw,
+        vh,
+        threshold
+      );
 
-          if ((catName === 'cell phone' || catName === 'phone') && score >= threshold) {
-            detected = true;
-            if (score > maxScore) {
-              maxScore = score;
-              if (d.boundingBox) {
-                matchedBox = {
-                  x: d.boundingBox.originX,
-                  y: d.boundingBox.originY,
-                  width: d.boundingBox.width,
-                  height: d.boundingBox.height,
-                  score,
-                };
-              }
-            }
+      let twoPassUsed = false;
+      const topScore = candidates[0]?.score ?? 0;
+      const glareScore = candidates[0] ? estimateGlareLikelihood(candidates[0], vw, vh) : 0;
+
+      // Second pass on zoomed ROI every 3rd unconfident cycle when main pass is not already confident
+      if (enableRoiPass && topScore < highThreshold && vw >= 480 && vh >= 360) {
+        yoloxRoiCycle += 1;
+        if (yoloxRoiCycle % 3 === 0) {
+          twoPassUsed = true;
+          const roi = selectZoomRoi(vw, vh, Math.floor(yoloxRoiCycle / 3));
+          const roiTensor = preprocessYoloxBitmap(bitmap, roi);
+          const roiOutMap = await session.run({ [session.inputNames[0]]: roiTensor });
+          const roiOut = roiOutMap[session.outputNames[0]];
+          const roiCandidates = decodeYoloxPhoneCandidates(
+            roiOut.data as Float32Array,
+            roiOut.dims[1],
+            roiOut.dims[2],
+            roi.width,
+            roi.height,
+            threshold,
+            YOLOX_INPUT_SIZE,
+            { x: roi.x, y: roi.y, fullWidth: vw, fullHeight: vh }
+          );
+          if (roiCandidates.length > 0) {
+            candidates = nonMaxSuppression([...candidates, ...roiCandidates], 0.45);
           }
         }
       }
 
+      const best = candidates[0];
+      const inferenceMs = Number((performance.now() - t0).toFixed(1));
+
       self.postMessage({
         id,
         type: 'DETECT_PHONE_RESULT',
-        result: {
-          detected,
-          score: maxScore > 0 ? maxScore : undefined,
-          box: matchedBox,
-        },
+        result: best
+          ? {
+              detected: true,
+              score: best.score,
+              box: best,
+              candidates,
+              glareScore,
+              runtime,
+              inferenceMs,
+              twoPassUsed,
+            }
+          : {
+              detected: false,
+              candidates: [],
+              glareScore: 0,
+              runtime,
+              inferenceMs,
+              twoPassUsed,
+            },
       });
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -322,7 +494,7 @@ self.onmessage = async (e: MessageEvent<WorkerMessage>) => {
         id,
         type: 'DETECT_PHONE_RESULT',
         error: errMsg,
-        result: { detected: false },
+        result: { detected: false, candidates: [] },
       });
     } finally {
       bitmap.close();

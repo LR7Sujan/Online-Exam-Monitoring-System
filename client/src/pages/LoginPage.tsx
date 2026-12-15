@@ -387,27 +387,85 @@ export function LoginPage({ initialTab }: { initialTab?: AuthTab }) {
 
   const [dbUnavailable, setDbUnavailable] = useState(false);
 
+  // Background health probe with exponential backoff while unavailable banner is visible
+  useEffect(() => {
+    if (!dbUnavailable) return;
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    const probe = async () => {
+      if (cancelled) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setGeneralError('No internet connection. Check your network and we will retry when you are back online.');
+        timerId = setTimeout(probe, 3000);
+        return;
+      }
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (res.ok) {
+          const json = (await res.json().catch(() => null)) as {
+            success?: boolean;
+            data?: { db?: string };
+          } | null;
+          if (!cancelled && json?.success && json.data?.db === 'up') {
+            setDbUnavailable(false);
+            setGeneralError(null);
+            return;
+          }
+        }
+      } catch {
+        // still unreachable
+      }
+      if (!cancelled) {
+        attempt += 1;
+        const delayMs = Math.min(15000, 2000 * Math.pow(2, Math.min(attempt - 1, 3)));
+        timerId = setTimeout(probe, delayMs);
+      }
+    };
+
+    const onOnline = () => {
+      if (timerId !== null) clearTimeout(timerId);
+      void probe();
+    };
+    window.addEventListener('online', onOnline);
+    timerId = setTimeout(probe, 2000);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) clearTimeout(timerId);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [dbUnavailable]);
+
   const handleAuthError = (err: unknown, defaultFallback: string) => {
     const apiErr = err as { code?: string; status?: number; message?: string; details?: unknown };
     const code = apiErr?.code ?? '';
     const status = apiErr?.status ?? 0;
     const rawMsg = apiErr?.message ?? (err instanceof Error ? err.message : '');
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setDbUnavailable(true);
+      setGeneralError('No internet connection. Check your network and we will retry when you are back online.');
+      return;
+    }
+
     if (code === 'DB_UNAVAILABLE') {
       setDbUnavailable(true);
-      setGeneralError('The database is temporarily unavailable. Please try again in a moment.');
+      setGeneralError('The database service is starting up or temporarily unavailable. Retrying automatically...');
       return;
     }
 
     if (code === 'BACKEND_UNAVAILABLE' || status === 502 || status === 503 || status === 504) {
       setDbUnavailable(true);
-      setGeneralError('The authentication server is temporarily unavailable. Please try again.');
+      setGeneralError('The authentication service is starting up or temporarily unavailable. Retrying automatically...');
       return;
     }
 
     if (code === 'NETWORK_ERROR' || /Network Error|failed to fetch/i.test(rawMsg)) {
       setDbUnavailable(true);
-      setGeneralError('Unable to connect to the server. Please check your network connection and try again.');
+      setGeneralError('Unable to reach the authentication service. Retrying automatically...');
       return;
     }
 

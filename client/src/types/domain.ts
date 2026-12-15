@@ -258,6 +258,7 @@ export interface ProctorLiveMonitorRow {
     microphone: { state: 'active' | 'starting' | 'paused' | 'unavailable'; reason: string };
     face: { state: 'active' | 'starting' | 'paused' | 'unavailable'; reason: string };
     phone: { state: 'active' | 'starting' | 'paused' | 'unavailable'; reason: string };
+    advisoryNote?: string;
     updatedAt: string;
   };
   extension_status?: ExtensionRequestStatus | null;

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  InstantPhoneTracker,
-  PhoneDetectionWindow,
-} from '../utils/phoneDetector';
+  applyPhoneFalsePositiveGuards,
+  computeAdaptiveIntervalMs,
+  DEFAULT_PHONE_DETECTOR_CONFIG,
+  PhoneCandidateTracker,
+  type PhoneDetectorConfig,
+  type RectBox,
+} from '../proctoring/phoneDetectorV2';
 import { detectorWorkerClient } from '../utils/detectorWorkerClient';
 import {
   captureWebcamSnapshotWithBox,
@@ -17,6 +21,15 @@ interface UsePhoneDetectionOptions {
   enabled?: boolean;
   isPaused?: boolean;
   confidenceThreshold?: number;
+  highThreshold?: number;
+  moderateThreshold?: number;
+  confirmationFrames?: number;
+  ignoreStaticObjects?: boolean;
+  advancedSignals?: boolean;
+  faceBox?: RectBox | null;
+  onUnavailable?: (reason: string) => void;
+  onStaticObjectNote?: (meta: Record<string, unknown>) => void;
+  onPossiblePhoneNote?: (note: string | null) => void;
   onViolation?: (
     code: 'PHONE_DETECTED',
     evidenceMeta: Record<string, unknown>,
@@ -29,25 +42,59 @@ export function usePhoneDetection({
   cameraActive = true,
   enabled = true,
   isPaused = false,
-  confidenceThreshold = 0.6,
+  confidenceThreshold,
+  highThreshold = DEFAULT_PHONE_DETECTOR_CONFIG.highThreshold,
+  moderateThreshold = DEFAULT_PHONE_DETECTOR_CONFIG.moderateThreshold,
+  confirmationFrames = DEFAULT_PHONE_DETECTOR_CONFIG.confirmationFrames,
+  ignoreStaticObjects = DEFAULT_PHONE_DETECTOR_CONFIG.ignoreStaticObjects,
+  advancedSignals = false,
+  faceBox = null,
+  onUnavailable,
+  onStaticObjectNote,
+  onPossiblePhoneNote,
   onViolation,
 }: UsePhoneDetectionOptions) {
   const [phoneOk, setPhoneOk] = useState<boolean>(false);
   const [phoneStatusText, setPhoneStatusText] = useState<string>('Phone check: Starting');
   const [modelError, setModelError] = useState<string | null>(null);
-  const [modelLoaded] = useState<boolean>(true);
+  const [modelLoaded, setModelLoaded] = useState<boolean>(false);
   const [lastPhoneSampleAt, setLastPhoneSampleAt] = useState<number | null>(null);
+  const [lastInferenceMs, setLastInferenceMs] = useState<number | null>(null);
+  const [fps, setFps] = useState<number>(0);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const startedAtRef = useRef<number>(Date.now());
+  const unavailableNotifiedRef = useRef<boolean>(false);
+  const sampleTimestampsRef = useRef<number[]>([]);
 
-  const trackerRef = useRef<InstantPhoneTracker>(new InstantPhoneTracker());
-  // Legacy compatibility window for any external references
-  const legacyWindowRef = useRef<PhoneDetectionWindow>(new PhoneDetectionWindow(5, 3));
+  const trackerRef = useRef<PhoneCandidateTracker>(new PhoneCandidateTracker());
   const onViolationRef = useRef(onViolation);
   onViolationRef.current = onViolation;
+  const onUnavailableRef = useRef(onUnavailable);
+  onUnavailableRef.current = onUnavailable;
+  const onStaticObjectNoteRef = useRef(onStaticObjectNote);
+  onStaticObjectNoteRef.current = onStaticObjectNote;
+  const onPossiblePhoneNoteRef = useRef(onPossiblePhoneNote);
+  onPossiblePhoneNoteRef.current = onPossiblePhoneNote;
+  const advancedSignalsRef = useRef(advancedSignals);
+  advancedSignalsRef.current = advancedSignals;
+  const lastAdvisoryAtRef = useRef(0);
 
-  const thresholdRef = useRef(confidenceThreshold);
-  thresholdRef.current = confidenceThreshold;
+  const resolvedHigh = confidenceThreshold ?? highThreshold;
+  const configRef = useRef<PhoneDetectorConfig>({
+    highThreshold: resolvedHigh,
+    moderateThreshold: Math.min(moderateThreshold, resolvedHigh),
+    confirmationFrames,
+    ignoreStaticObjects,
+  });
+  configRef.current = {
+    highThreshold: resolvedHigh,
+    moderateThreshold: Math.min(moderateThreshold, resolvedHigh),
+    confirmationFrames,
+    ignoreStaticObjects,
+  };
+
+  const faceBoxRef = useRef<RectBox | null>(faceBox);
+  faceBoxRef.current = faceBox;
 
   // 1s staleness ticker
   useEffect(() => {
@@ -56,119 +103,201 @@ export function usePhoneDetection({
     return () => clearInterval(id);
   }, [enabled]);
 
-  // Reset / cooldown tracker if detection is paused by warning gate
   useEffect(() => {
-    if (isPaused) {
-      trackerRef.current.setCooldown(3);
-      legacyWindowRef.current.reset();
-      if (!cameraActive) {
+    if (!enabled || !cameraActive || isPaused) {
+      if (!enabled || !cameraActive) {
+        setPhoneOk(false);
         setPhoneStatusText('Phone check: Unavailable');
-      } else if (!modelError) {
+      } else if (isPaused) {
         setPhoneStatusText('Phone check: Paused');
       }
-    }
-  }, [isPaused, modelError, cameraActive]);
-
-  // Immediately clear to Unavailable when camera goes offline
-  useEffect(() => {
-    if (!cameraActive) {
-      setPhoneOk(false);
-      setLastPhoneSampleAt(null);
-      setPhoneStatusText('Phone check: Unavailable');
-    } else {
-      startedAtRef.current = Date.now();
-    }
-  }, [cameraActive]);
-
-  // Main Detection Loop (~250ms interval, off-thread worker processing)
-  useEffect(() => {
-    if (!enabled || isPaused || !cameraActive) {
       return;
     }
 
-    let isRunning = false;
+    let isCancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    startedAtRef.current = Date.now();
+    unavailableNotifiedRef.current = false;
 
-    const intervalId = setInterval(async () => {
-      // Pause detection when the browser tab is hidden or previous check is in-flight
+    const scheduleNext = (delayMs: number) => {
+      if (isCancelled || mediaSession.isSessionStopped()) return;
+      timerId = setTimeout(() => {
+        void runCycle();
+      }, delayMs);
+    };
+
+    const runCycle = async () => {
+      if (isCancelled || mediaSession.isSessionStopped()) return;
+
+      // Pause cleanly when tab is hidden
       if (typeof document !== 'undefined' && document.hidden) {
+        scheduleNext(300);
         return;
       }
-      if (isRunning) return;
 
       const video = videoRef.current;
-      if (!video || video.readyState < 2) return;
+      if (!video || video.readyState < 2 || video.videoWidth <= 0) {
+        scheduleNext(200);
+        return;
+      }
 
-      isRunning = true;
       try {
-        const threshold = thresholdRef.current ?? 0.6;
-        // Offload detection to Web Worker with 320x240 ImageBitmap (<0.5ms main thread time)
-        const result = await detectorWorkerClient.detectPhone(video, threshold);
-        setLastPhoneSampleAt(Date.now());
-        setModelError(null);
-        const check = trackerRef.current.recordCheck(result.detected);
+        const cfg = configRef.current;
+        const workerMinScore = advancedSignalsRef.current ? Math.min(0.25, cfg.moderateThreshold) : cfg.moderateThreshold;
+        const result = await detectorWorkerClient.detectPhone(video, workerMinScore, {
+          highThreshold: cfg.highThreshold,
+          enableRoiPass: true,
+        });
+        if (isCancelled || mediaSession.isSessionStopped()) return;
 
-        if (result.detected) {
+        const now = Date.now();
+        setModelLoaded(true);
+        setModelError(null);
+        setLastPhoneSampleAt(now);
+        if (typeof result.inferenceMs === 'number') {
+          setLastInferenceMs(result.inferenceMs);
+        }
+
+        // Rolling 1-second FPS calculation
+        sampleTimestampsRef.current.push(now);
+        sampleTimestampsRef.current = sampleTimestampsRef.current.filter((ts) => now - ts <= 1000);
+        setFps(sampleTimestampsRef.current.length);
+
+        const rawCandidates = result.candidates?.length
+          ? result.candidates
+          : result.box
+          ? [result.box]
+          : [];
+
+        const guarded = rawCandidates
+          .map((cand) =>
+            applyPhoneFalsePositiveGuards(cand, {
+              frameWidth: video.videoWidth,
+              frameHeight: video.videoHeight,
+              faceBox: faceBoxRef.current,
+              glareScore: result.glareScore,
+            })
+          )
+          .filter((g) => !g.rejectedReason)
+          .map((g) => g.box);
+
+        const decision = trackerRef.current.recordFrame(guarded, cfg, now);
+
+        // Advanced signals (off by default): low-confidence hand-zone object raises proctor attention without penalty
+        if (advancedSignalsRef.current && !decision.shouldReport) {
+          const lowHandZone = guarded.find(
+            (c) =>
+              (c.score ?? 0) >= 0.25 &&
+              (c.score ?? 0) < cfg.moderateThreshold &&
+              c.y + c.height * 0.5 >= video.videoHeight * 0.35
+          );
+          if (lowHandZone && now - lastAdvisoryAtRef.current >= 5000) {
+            lastAdvisoryAtRef.current = now;
+            onPossiblePhoneNoteRef.current?.(
+              `Possible phone (${Math.round((lowHandZone.score ?? 0) * 100)}%)`
+            );
+          } else if (!lowHandZone && now - lastAdvisoryAtRef.current >= 8000) {
+            onPossiblePhoneNoteRef.current?.(null);
+          }
+        }
+
+        if (decision.isStaticObjectNote && decision.staticBox) {
+          onStaticObjectNoteRef.current?.({
+            source: 'phone_static_object_guard',
+            score: decision.score,
+            box: decision.staticBox,
+          });
+        }
+
+        if (decision.shouldReport && decision.box) {
+          const scorePercent = Math.round(decision.score * 100);
           setPhoneOk(false);
-          const scorePercent = Math.round((result.score ?? threshold) * 100);
           setPhoneStatusText(`Phone Detected (${scorePercent}%)`);
+
+          const snap =
+            captureWebcamSnapshotWithBox(video, decision.box) ||
+            captureWebcamSnapshotAsync(video, {
+              box: decision.box,
+              violationCode: 'PHONE_DETECTED',
+            });
+
+          trackerRef.current.setCooldown(3, now);
+          onViolationRef.current?.(
+            'PHONE_DETECTED',
+            {
+              source: 'yolox_v2_worker',
+              runtime: result.runtime ?? 'unknown',
+              confidence: Number(decision.score.toFixed(3)),
+              box: decision.box,
+              consecutiveFrames: decision.consecutiveFrames,
+              inferenceMs: result.inferenceMs,
+            },
+            snap
+          );
+        } else if (decision.box && decision.score >= cfg.moderateThreshold) {
+          setPhoneOk(false);
+          setPhoneStatusText(`Phone Check: Confirming (${Math.round(decision.score * 100)}%)`);
         } else {
           setPhoneOk(true);
           setPhoneStatusText('Phone check: Active');
         }
 
-        // INSTANT PHONE PENALTY: single frame trigger
-        if (check.shouldReport) {
-          // Asynchronous snapshot capture on full resolution with bounding box
-          const snapshotPromise = captureWebcamSnapshotAsync(video, {
-            violationCode: 'PHONE_DETECTED',
-            box: result.box,
-          }).then((s) => s || captureWebcamSnapshotWithBox(video, result.box));
-
-          if (onViolationRef.current) {
-            onViolationRef.current(
-              'PHONE_DETECTED',
-              {
-                reason: `Mobile phone visible in camera view (confidence: ${Math.round((result.score ?? threshold) * 100)}%)`,
-                confidence: result.score ?? threshold,
-                box: result.box,
-                threshold,
-                instant: true,
-              },
-              snapshotPromise
-            );
+        scheduleNext(computeAdaptiveIntervalMs(result.inferenceMs ?? null));
+      } catch (err) {
+        if (!isCancelled) {
+          const msg = err instanceof Error ? err.message : 'Phone detector failed';
+          setModelError(msg);
+          setPhoneOk(false);
+          setPhoneStatusText('Phone check: Unavailable');
+          if (!unavailableNotifiedRef.current) {
+            unavailableNotifiedRef.current = true;
+            onUnavailableRef.current?.(msg);
           }
+          scheduleNext(500);
         }
-      } catch (err: unknown) {
-        const msg =
-          err instanceof Error ? err.message : 'Phone detection model unavailable';
-        setModelError(msg);
-        setPhoneOk(false);
-        setPhoneStatusText('Phone check: Unavailable');
-      } finally {
-        isRunning = false;
       }
-    }, 250);
+    };
 
-    mediaSession.registerInterval(intervalId);
+    // Warm up worker model and start adaptive loop
+    void detectorWorkerClient.initPhoneDetector().then((status) => {
+      if (isCancelled) return;
+      if (status === 'unavailable') {
+        setModelError('Phone detector failed to initialize');
+        setPhoneStatusText('Phone check: Unavailable');
+        if (!unavailableNotifiedRef.current) {
+          unavailableNotifiedRef.current = true;
+          onUnavailableRef.current?.('Phone detector failed to initialize');
+        }
+      } else {
+        setModelLoaded(true);
+        scheduleNext(50);
+      }
+    });
 
     return () => {
-      clearInterval(intervalId);
+      isCancelled = true;
+      if (timerId !== null) clearTimeout(timerId);
     };
-  }, [enabled, isPaused, cameraActive, videoRef, modelLoaded]);
+  }, [enabled, cameraActive, isPaused, videoRef]);
 
   const phoneFresh =
     lastPhoneSampleAt !== null && nowTick - lastPhoneSampleAt <= DETECTOR_HEARTBEAT_STALE_MS;
 
   const phoneHealth: SensorHealth = !enabled
-    ? { state: 'unavailable', reason: 'Session inactive' }
+    ? { state: 'unavailable', reason: 'Phone detector disabled' }
     : !cameraActive
-    ? { state: 'unavailable', reason: 'Camera offline' }
+    ? { state: 'unavailable', reason: 'Camera inactive' }
     : modelError
     ? { state: 'unavailable', reason: modelError }
     : isPaused
     ? { state: 'paused', reason: 'Paused during active warning' }
     : phoneFresh
-    ? { state: 'active', reason: phoneOk ? 'No phone detected' : phoneStatusText }
+    ? {
+        state: 'active',
+        reason: phoneOk ? 'No phone detected' : phoneStatusText,
+        inferenceMs: lastInferenceMs ?? undefined,
+        fps,
+      }
     : nowTick - startedAtRef.current < DETECTOR_HEARTBEAT_STALE_MS
     ? { state: 'starting', reason: 'Starting phone detector' }
     : { state: 'unavailable', reason: 'Phone detector heartbeat timed out' };
@@ -186,9 +315,11 @@ export function usePhoneDetection({
     phoneOk,
     phoneStatusText: effectiveStatusText,
     phoneHealth,
+    lastInferenceMs,
+    fps,
     modelError,
     modelLoaded,
-    tracker: legacyWindowRef.current,
+    tracker: trackerRef.current,
     instantTracker: trackerRef.current,
   };
 }

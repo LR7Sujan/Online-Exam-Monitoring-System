@@ -355,10 +355,22 @@ export function StudentExamPage() {
 
   const settingsQuery = useQuery({
     queryKey: ['system-settings'],
-    queryFn: () => api.get<Record<string, string>>('/settings'),
+    queryFn: () => api.get<Record<string, string | number | boolean>>('/settings'),
     staleTime: 300000,
   });
-  const phoneConfidenceThreshold = Number(settingsQuery.data?.phone_confidence_threshold) || 0.6;
+  const phoneHighThreshold =
+    Number(settingsQuery.data?.phone_high_threshold ?? settingsQuery.data?.phone_confidence_threshold) || 0.7;
+  const phoneModerateThreshold = Number(settingsQuery.data?.phone_moderate_threshold) || 0.4;
+  const phoneConfirmationFrames = Number(settingsQuery.data?.phone_confirmation_frames) || 2;
+  const phoneIgnoreStaticObjects =
+    settingsQuery.data?.phone_ignore_static_objects !== undefined
+      ? settingsQuery.data.phone_ignore_static_objects !== false &&
+        settingsQuery.data.phone_ignore_static_objects !== 'false'
+      : true;
+  const phoneAdvancedSignals =
+    settingsQuery.data?.phone_advanced_signals === true ||
+    settingsQuery.data?.phone_advanced_signals === 'true';
+  const [possiblePhoneNote, setPossiblePhoneNote] = useState<string | null>(null);
 
   // 6. Client-Side Face Detection Hook (staggered 300ms, off-thread reporting)
   const {
@@ -395,13 +407,26 @@ export function StudentExamPage() {
     setProctoringCameraActive(cameraActive);
   }, [videoRef, cameraActive]);
 
-  // 7. Client-Side Phone Detection Hook (staggered 250ms, instant single-frame penalty)
+  // 7. Client-Side Phone Detection Hook (Web Worker YOLOX + IoU tracker)
   const { phoneStatusText, phoneHealth } = usePhoneDetection({
     videoRef,
     cameraActive,
     enabled: sessionStatus === 'IN_PROGRESS',
     isPaused: isDetectionPaused,
-    confidenceThreshold: phoneConfidenceThreshold,
+    highThreshold: phoneHighThreshold,
+    moderateThreshold: phoneModerateThreshold,
+    confirmationFrames: phoneConfirmationFrames,
+    ignoreStaticObjects: phoneIgnoreStaticObjects,
+    advancedSignals: phoneAdvancedSignals,
+    onPossiblePhoneNote: (note) => setPossiblePhoneNote(note),
+    onUnavailable: () => {
+      const sock = getSocket(token);
+      sock?.emit('sensor:dropped', {
+        sessionId: numericSessionId,
+        device: 'phone',
+        timestamp: new Date().toISOString(),
+      });
+    },
     onViolation: (code, meta, snapshot) => {
       reportViolation(code, meta, snapshot);
     },
@@ -468,13 +493,14 @@ export function StudentExamPage() {
       microphone: micHealth,
       face: faceHealth,
       phone: phoneHealth,
+      advisoryNote: possiblePhoneNote ?? undefined,
       updatedAt: new Date().toISOString(),
     };
     sock.emit('sensor:status', {
       sessionId: numericSessionId,
       sensors: snapshot,
     });
-  }, [numericSessionId, token, cameraHealth, micHealth, faceHealth, phoneHealth]);
+  }, [numericSessionId, token, cameraHealth, micHealth, faceHealth, phoneHealth, possiblePhoneNote]);
 
   // 9. Client-Side Video Recording Hook (MediaRecorder on existing stream, 10s chunks, IndexedDB queue)
   const isRecordVideo = metaQuery.data?.session?.record_video !== false && metaQuery.data?.session?.record_video !== 0;
