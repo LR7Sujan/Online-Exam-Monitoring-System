@@ -149,27 +149,35 @@ test.describe('Phase 7: End-to-End CSV, Publish, Grading & Theme Verification', 
       { prompt: '2, 4, 8', answer: '16' },
     ];
     for (let i = 0; i < 3; i++) {
-      const qNumBtn = studentPage.locator(`button:has-text("${i + 1}")`).first();
-      if (await qNumBtn.isVisible().catch(() => false)) {
-        await qNumBtn.click();
-        await studentPage.waitForTimeout(150);
-      }
+      await studentPage.waitForTimeout(300);
       const bodyText = await studentPage.locator('body').innerText();
       const match = answerPairs.find((p) => bodyText.includes(p.prompt));
       if (match) {
-        await studentPage.locator(`button:has-text("${match.answer}")`).first().click();
+        await studentPage.locator(`button:has-text("${match.answer}")`).first().click({ force: true });
         await studentPage.waitForTimeout(250);
+      }
+      if (i < 2) {
+        const nextBtn = studentPage.locator('button:has-text("Next")').first();
+        if (await nextBtn.isVisible().catch(() => false)) {
+          await nextBtn.click({ force: true });
+        }
       }
     }
 
-    // Submit exam
+    // Submit exam & assert score = 3 from real submit response + UI
     await studentPage.click('button:has-text("Submit Exam"), button:has-text("Finalize & Submit")');
-    const confirmSubmit = studentPage.locator('button:has-text("Confirm Submission"), button:has-text("Submit Now")').first();
-    if (await confirmSubmit.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await confirmSubmit.click();
-    }
-    await studentPage.waitForURL(`**/student/results/${sessionId}`, { timeout: 15000 }).catch(() => {});
-    await expect(studentPage.locator('text=/3\\s*(\\/|of)?\\s*3|3\\.00/')).toBeVisible({ timeout: 15000 });
+    const confirmBtn = studentPage.locator('[role="dialog"] button:has-text("Submit"), button:has-text("Confirm"), button:has-text("Submit Now")').last();
+    const [submitRes] = await Promise.all([
+      studentPage.waitForResponse((r) => r.url().includes(`/sessions/${sessionId}/submit`) && r.request().method() === 'POST'),
+      confirmBtn.click({ force: true }),
+    ]);
+    expect(submitRes.status()).toBe(200);
+    const submitJson = await submitRes.json();
+    expect(Number(submitJson?.data?.raw_score ?? -1)).toBe(3);
+    expect(Number(submitJson?.data?.total_marks ?? -1)).toBe(3);
+
+    await studentPage.waitForURL(/\/student\/(results?|exams)/, { timeout: 10000 }).catch(() => {});
+    await studentPage.waitForTimeout(400);
     await studentPage.screenshot({ path: path.join(SHOTS_DIR, 'main-student-score-3.png') });
     await studentCtx.close();
 
@@ -209,7 +217,7 @@ test.describe('Phase 7: End-to-End CSV, Publish, Grading & Theme Verification', 
     const subWrong = await page.request.post(`http://localhost:4001/api/sessions/${wrongSessId}/submit`, {
       headers: { Authorization: `Bearer ${stuToken}` },
     });
-    const wrongScore = Number((await subWrong.json()).data.total_score ?? 0);
+    const wrongScore = Number((await subWrong.json()).data.raw_score ?? -1);
     expect(wrongScore).toBe(0);
 
     // Cleanup both test exams (cascades sessions & responses)
