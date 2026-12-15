@@ -1,5 +1,8 @@
 import type { PhoneCheckResult, PhoneBoundingBox } from './phoneDetector';
 import { detectPhoneInVideo } from './phoneDetector';
+import type { AnalyzeFaceWorkerResult } from '../workers/detector.worker';
+
+export type FaceTrackerStatus = 'starting' | 'active' | 'unavailable';
 
 interface PendingRequest {
   resolve: (value: unknown) => void;
@@ -12,6 +15,9 @@ class DetectorWorkerClient {
   private reqId = 0;
   private pending = new Map<number, PendingRequest>();
   private failedToInit = false;
+  private faceAnalyzeInFlight = false;
+  private faceStatus: FaceTrackerStatus = 'starting';
+  private faceInitPromise: Promise<FaceTrackerStatus> | null = null;
 
   private initWorker(): Worker | null {
     if (this.failedToInit) return null;
@@ -20,6 +26,7 @@ class DetectorWorkerClient {
     try {
       if (typeof window === 'undefined' || typeof Worker === 'undefined') {
         this.failedToInit = true;
+        this.faceStatus = 'unavailable';
         return null;
       }
 
@@ -50,7 +57,111 @@ class DetectorWorkerClient {
     } catch (err) {
       console.warn('[DetectorWorkerClient] Could not instantiate worker, using inline fallback:', err);
       this.failedToInit = true;
+      this.faceStatus = 'unavailable';
       return null;
+    }
+  }
+
+  public getFaceTrackerStatus(): FaceTrackerStatus {
+    return this.faceStatus;
+  }
+
+  public async initFaceLandmarker(): Promise<FaceTrackerStatus> {
+    if (this.faceStatus === 'active') return 'active';
+    if (this.faceInitPromise) return this.faceInitPromise;
+
+    const worker = this.initWorker();
+    if (!worker || typeof createImageBitmap === 'undefined') {
+      this.faceStatus = 'unavailable';
+      return 'unavailable';
+    }
+
+    this.faceStatus = 'starting';
+    this.faceInitPromise = (async () => {
+      const id = ++this.reqId;
+      try {
+        await new Promise<{ ready: boolean }>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            this.pending.delete(id);
+            reject(new Error('FaceLandmarker initialization timed out'));
+          }, 15000);
+          this.pending.set(id, {
+            resolve: (v) => resolve(v as { ready: boolean }),
+            reject,
+            timer,
+          });
+          worker.postMessage({ id, type: 'INIT_FACE_LANDMARKER' });
+        });
+        this.faceStatus = 'active';
+        return 'active';
+      } catch (err) {
+        console.warn('[DetectorWorkerClient] FaceLandmarker unavailable:', err);
+        this.faceStatus = 'unavailable';
+        return 'unavailable';
+      } finally {
+        this.faceInitPromise = null;
+      }
+    })();
+
+    return this.faceInitPromise;
+  }
+
+  /**
+   * Captures an ImageBitmap and runs FaceLandmarker in the Web Worker.
+   * Drops/skips frames when a previous frame is still in flight so there is zero backlog.
+   */
+  public async analyzeFace(video: HTMLVideoElement): Promise<AnalyzeFaceWorkerResult | null> {
+    if (!video || video.readyState < 2 || video.videoWidth <= 0) {
+      return null;
+    }
+    if (this.faceAnalyzeInFlight) {
+      // Drop frame when worker is busy with previous frame
+      return null;
+    }
+    const worker = this.initWorker();
+    if (!worker || typeof createImageBitmap === 'undefined') {
+      this.faceStatus = 'unavailable';
+      return null;
+    }
+
+    this.faceAnalyzeInFlight = true;
+    try {
+      const bitmap = await createImageBitmap(video, {
+        resizeWidth: 320,
+        resizeHeight: 240,
+        resizeQuality: 'low',
+      });
+
+      const id = ++this.reqId;
+      const result = await new Promise<AnalyzeFaceWorkerResult>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(new Error('ANALYZE_FACE timed out'));
+        }, 1200);
+
+        this.pending.set(id, {
+          resolve: (val) => resolve(val as AnalyzeFaceWorkerResult),
+          reject,
+          timer,
+        });
+
+        worker.postMessage(
+          {
+            id,
+            type: 'ANALYZE_FACE',
+            bitmap,
+            timestampMs: performance.now(),
+          },
+          [bitmap]
+        );
+      });
+
+      this.faceStatus = 'active';
+      return result;
+    } catch {
+      return null;
+    } finally {
+      this.faceAnalyzeInFlight = false;
     }
   }
 
@@ -64,12 +175,10 @@ class DetectorWorkerClient {
 
     const worker = this.initWorker();
     if (!worker || typeof createImageBitmap === 'undefined') {
-      // Inline fallback
       return detectPhoneInVideo(video, threshold);
     }
 
     try {
-      // Hardware-accelerated resize to 320x240 for fast neural detection (<0.5ms on main thread)
       const bitmap = await createImageBitmap(video, {
         resizeWidth: 320,
         resizeHeight: 240,
@@ -80,7 +189,6 @@ class DetectorWorkerClient {
       return await new Promise<PhoneCheckResult>((resolve) => {
         const timer = setTimeout(() => {
           this.pending.delete(id);
-          // Fallback if worker timed out
           detectPhoneInVideo(video, threshold).then(resolve).catch(() => resolve({ detected: false }));
         }, 600);
 
@@ -88,7 +196,6 @@ class DetectorWorkerClient {
           resolve: (val) => {
             const res = val as { detected: boolean; score?: number; box?: PhoneBoundingBox };
             if (res && res.box && video.videoWidth && video.videoHeight) {
-              // Scale box from 320x240 to video dimensions
               const scaleX = video.videoWidth / 320;
               const scaleY = video.videoHeight / 240;
               resolve({
@@ -137,6 +244,8 @@ class DetectorWorkerClient {
       p.reject(new Error('Worker terminated'));
     });
     this.pending.clear();
+    this.faceAnalyzeInFlight = false;
+    this.faceStatus = 'starting';
   }
 }
 

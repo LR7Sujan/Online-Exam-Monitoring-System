@@ -47,6 +47,12 @@ export interface ExamRow extends RowDataPacket {
   shuffle_options?: number | boolean;
   record_video?: number | boolean;
   record_audio?: number | boolean;
+  strict_behavior_enabled?: number | boolean;
+  strictness_preset?: 'STANDARD' | 'STRICT' | 'VERY_STRICT' | 'CUSTOM';
+  behavior_warning_budget?: number | null;
+  behavior_thresholds_json?: unknown;
+  lip_movement_mode?: 'LIP_ONLY' | 'LIP_AND_AUDIO';
+  live_guidance_enabled?: number | boolean;
   start_window: Date;
   end_window: Date;
   is_published: number | boolean;
@@ -85,6 +91,11 @@ export interface ExamSessionRow extends RowDataPacket {
   time_expired_at?: Date | null;
   pending_warning_log_id?: number | null;
   warning_count?: number;
+  max_behavior_warnings?: number | null;
+  behavior_warning_count?: number;
+  termination_reason?: string | null;
+  accommodation_mode?: 'NONE' | 'STANDARD' | 'ADVISORY_ONLY';
+  accommodation_reason?: string | null;
   last_warning_ack_at?: Date | null;
   paper_code?: string;
   question_order?: number[] | string;
@@ -131,6 +142,7 @@ export interface ViolationTypeRow extends RowDataPacket {
   description: string | null;
   penalty_points: number;
   severity: ViolationSeverity;
+  counts_toward_warning_limit?: number | boolean;
 }
 
 export interface ProctoringLogRow extends RowDataPacket {

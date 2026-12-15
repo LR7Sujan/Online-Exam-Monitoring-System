@@ -394,6 +394,8 @@ export async function getSessionScorecard(sessionId: number) {
   const sessionRows = await queryRows<RowDataPacket[]>(
     `SELECT es.id AS session_id, es.student_id, es.exam_id, es.paper_code, es.started_at, es.ended_at,
             es.trust_score, es.status AS session_status, es.extra_minutes_granted,
+            es.max_behavior_warnings, es.behavior_warning_count, es.termination_reason,
+            es.accommodation_mode, es.accommodation_reason,
             es.question_order, es.option_maps,
             u.full_name AS student_name, u.email AS student_email,
             e.title AS exam_title, e.description AS exam_description, e.min_trust_score, e.duration_minutes,
@@ -591,6 +593,18 @@ export async function getSessionScorecard(sessionId: number) {
     const occurredMs = new Date(v.occurred_at).getTime();
     const matchedWarning = warningsByLogId.get(Number(v.log_id));
 
+    let parsedMeta: Record<string, unknown> | null = null;
+    if (v.evidence_meta) {
+      try {
+        parsedMeta =
+          typeof v.evidence_meta === 'string'
+            ? (JSON.parse(v.evidence_meta) as Record<string, unknown>)
+            : (v.evidence_meta as Record<string, unknown>);
+      } catch {
+        parsedMeta = null;
+      }
+    }
+
     return {
       id: `violation-${v.log_id}`,
       logId: Number(v.log_id),
@@ -604,6 +618,7 @@ export async function getSessionScorecard(sessionId: number) {
       status: v.proctor_review_status,
       snapshotUrl: signedSnap,
       snapshotStatus: (v.snapshot_status as string | null) ?? null,
+      evidenceMeta: parsedMeta,
       reviewedBy: v.reviewed_by ? Number(v.reviewed_by) : null,
       reviewerName: v.reviewer_name ? String(v.reviewer_name) : null,
       reviewedAt: v.reviewed_at ? new Date(v.reviewed_at).toISOString() : null,
@@ -633,7 +648,29 @@ export async function getSessionScorecard(sessionId: number) {
     };
   });
 
-  const timeline = [...violationEvents, ...standaloneWarningEvents].sort((a, b) => a.timeMs - b.timeMs);
+  const terminationEvents: ReviewTimelineEvent[] =
+    sess.session_status === 'TERMINATED_CHEATING'
+      ? [
+          {
+            id: `termination-${sessionId}`,
+            type: 'TERMINATION',
+            code: (sess.termination_reason as string) || 'TERMINATED_CHEATING',
+            label:
+              sess.termination_reason === 'BEHAVIOR_WARNING_LIMIT'
+                ? 'Terminated: Exceeded Behavior Warnings'
+                : 'Exam Terminated',
+            penalty: 0,
+            timeMs: Math.max(0, endedMs - startedMs),
+            occurredAt: sess.ended_at ? new Date(sess.ended_at).toISOString() : new Date().toISOString(),
+            severity: 'CRITICAL',
+            status: 'TERMINATED',
+          },
+        ]
+      : [];
+
+  const timeline = [...violationEvents, ...standaloneWarningEvents, ...terminationEvents].sort(
+    (a, b) => a.timeMs - b.timeMs
+  );
 
   // Time Extension Requests
   const extRows = await queryRows<RowDataPacket[]>(
@@ -698,6 +735,7 @@ export async function getSessionScorecard(sessionId: number) {
       startedAt: new Date(sess.started_at).toISOString(),
       endedAt: sess.ended_at ? new Date(sess.ended_at).toISOString() : null,
       status: sess.session_status,
+      terminationReason: sess.termination_reason ? String(sess.termination_reason) : null,
       durationUsedMinutes,
       extraMinutesGranted: Number(sess.extra_minutes_granted || 0),
     },
@@ -717,6 +755,14 @@ export async function getSessionScorecard(sessionId: number) {
       finalTrustScore: Number(sess.trust_score),
       minRequiredScore: Number(sess.min_trust_score),
       integrityStatus,
+      maxBehaviorWarnings:
+        sess.max_behavior_warnings !== null && sess.max_behavior_warnings !== undefined
+          ? Number(sess.max_behavior_warnings)
+          : null,
+      behaviorWarningCount: Number(sess.behavior_warning_count ?? 0),
+      terminationReason: sess.termination_reason ? String(sess.termination_reason) : null,
+      accommodationMode: (sess.accommodation_mode as string) || 'NONE',
+      accommodationReason: sess.accommodation_reason ? String(sess.accommodation_reason) : null,
     },
     questions,
     timeline,

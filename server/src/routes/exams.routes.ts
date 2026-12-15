@@ -14,6 +14,11 @@ import type { ExamRow, ExamSessionRow, QuestionRow } from '../types/api.js';
 import { AppError } from '../utils/errors.js';
 import { sendError, sendSuccess } from '../utils/response.js';
 import { enforceLazyTimeouts } from '../services/timeoutService.js';
+import {
+  behaviorThresholdsSchema,
+  resolveBehaviorThresholds,
+} from '../config/strictProctoringPresets.js';
+import { notifyProctorsAndAdmins } from '../services/notificationService.js';
 
 export const examsRouter = Router();
 
@@ -102,6 +107,12 @@ const createExamSchema = z
     shuffleOptions: z.boolean().default(true),
     recordVideo: z.boolean().default(true),
     recordAudio: z.boolean().default(false),
+    strictBehaviorEnabled: z.boolean().default(true),
+    strictnessPreset: z.enum(['STANDARD', 'STRICT', 'VERY_STRICT', 'CUSTOM']).default('STRICT'),
+    behaviorWarningBudget: z.coerce.number().int().min(1, 'Warning budget must be at least 1').max(100).nullable().optional(),
+    behaviorThresholds: behaviorThresholdsSchema.optional().nullable(),
+    lipMovementMode: z.enum(['LIP_ONLY', 'LIP_AND_AUDIO']).default('LIP_ONLY'),
+    liveGuidanceEnabled: z.boolean().default(true),
     questions: z.array(questionInputSchema).optional(),
   })
   .superRefine((data, ctx) => {
@@ -187,6 +198,12 @@ const updateExamSchema = z
     shuffleOptions: z.boolean().optional(),
     recordVideo: z.boolean().optional(),
     recordAudio: z.boolean().optional(),
+    strictBehaviorEnabled: z.boolean().optional(),
+    strictnessPreset: z.enum(['STANDARD', 'STRICT', 'VERY_STRICT', 'CUSTOM']).optional(),
+    behaviorWarningBudget: z.coerce.number().int().min(1, 'Warning budget must be at least 1').max(100).nullable().optional(),
+    behaviorThresholds: behaviorThresholdsSchema.optional().nullable(),
+    lipMovementMode: z.enum(['LIP_ONLY', 'LIP_AND_AUDIO']).optional(),
+    liveGuidanceEnabled: z.boolean().optional(),
     questions: z.array(questionInputSchema).optional(),
   });
 
@@ -228,6 +245,8 @@ export async function startOrResumeExamSession(params: {
       const [examRows] = await conn.execute<ExamRow[]>(
         `SELECT id, title, duration_minutes, min_trust_score, max_extension_mins,
                 shuffle_questions, shuffle_options, record_video, record_audio,
+                strict_behavior_enabled, strictness_preset, behavior_warning_budget,
+                behavior_thresholds_json, lip_movement_mode, live_guidance_enabled,
                 start_window, end_window,
                 is_published, (NOW() BETWEEN start_window AND end_window) AS window_open
            FROM Exams
@@ -311,21 +330,41 @@ export async function startOrResumeExamSession(params: {
         Boolean(exam.shuffle_options !== undefined ? exam.shuffle_options : true)
       );
 
+      const [accRows] = await conn.execute<(RowDataPacket & { mode: 'STANDARD' | 'ADVISORY_ONLY'; reason: string })[]>(
+        'SELECT mode, reason FROM Exam_Accommodations WHERE exam_id = ? AND student_id = ? LIMIT 1',
+        [params.examId, params.studentId]
+      );
+      const accommodationMode = accRows[0]?.mode ?? 'NONE';
+      const accommodationReason = accRows[0]?.reason ?? null;
+      const strictEnabled = exam.strict_behavior_enabled !== false && exam.strict_behavior_enabled !== 0;
+
+      // Compute immutable behavior warning budget at session start
+      const maxBehaviorWarnings =
+        !strictEnabled || accommodationMode === 'ADVISORY_ONLY'
+          ? null
+          : exam.behavior_warning_budget !== null && exam.behavior_warning_budget !== undefined
+            ? Math.max(1, Number(exam.behavior_warning_budget))
+            : Math.max(1, Math.floor(generatedPaper.question_order.length / 5));
+
       // QA Fix (Sub-Phase 11.3): Retain client-provided session token if supplied, else generate random token
       const newToken = params.sessionToken || randomBytes(32).toString('hex');
       const [insertRes] = await conn.execute<ResultSetHeader>(
         `INSERT INTO Exam_Sessions
-           (exam_id, student_id, trust_score, status, started_at, server_deadline, last_heartbeat_at,
+           (exam_id, student_id, trust_score, status, max_behavior_warnings, accommodation_mode, accommodation_reason,
+            started_at, server_deadline, last_heartbeat_at,
             ip_address, device_fingerprint, session_token,
             paper_code, question_order, option_maps, paper_hash)
          VALUES
-           (?, ?, 100, 'IN_PROGRESS', NOW(),
+           (?, ?, 100, 'IN_PROGRESS', ?, ?, ?, NOW(),
             LEAST(?, DATE_ADD(NOW(), INTERVAL ? MINUTE)),
             NOW(), ?, ?, ?,
             ?, ?, ?, ?)`,
         [
           params.examId,
           params.studentId,
+          maxBehaviorWarnings,
+          accommodationMode,
+          accommodationReason,
           exam.end_window,
           exam.duration_minutes,
           params.ipAddress,
@@ -340,6 +379,8 @@ export async function startOrResumeExamSession(params: {
 
       const [createdRows] = await conn.execute<ExamSessionRow[]>(
         `SELECT es.*, e.title AS exam_title, e.duration_minutes, e.min_trust_score, e.max_extension_mins,
+                e.strict_behavior_enabled, e.strictness_preset, e.behavior_thresholds_json,
+                e.lip_movement_mode, e.live_guidance_enabled,
                 GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), es.server_deadline)) AS seconds_remaining
            FROM Exam_Sessions es
            JOIN Exams e ON e.id = es.exam_id
@@ -347,6 +388,16 @@ export async function startOrResumeExamSession(params: {
           LIMIT 1`,
         [insertRes.insertId]
       );
+      if (createdRows[0]) {
+        const effPreset =
+          accommodationMode === 'STANDARD'
+            ? 'STANDARD'
+            : ((createdRows[0].strictness_preset as 'STANDARD' | 'STRICT' | 'VERY_STRICT' | 'CUSTOM') ?? 'STRICT');
+        (createdRows[0] as Record<string, unknown>).behavior_thresholds = resolveBehaviorThresholds(
+          effPreset,
+          accommodationMode === 'STANDARD' ? null : createdRows[0].behavior_thresholds_json
+        );
+      }
 
       await conn.commit();
       return { session: createdRows[0], created: true };
@@ -369,6 +420,8 @@ examsRouter.get(
         `SELECT
            e.id, e.title, e.description, e.duration_minutes, e.min_trust_score, e.max_extension_mins,
            e.shuffle_questions, e.shuffle_options, e.record_video, e.record_audio,
+           e.strict_behavior_enabled, e.strictness_preset, e.behavior_warning_budget,
+           e.lip_movement_mode, e.live_guidance_enabled,
            e.start_window, e.end_window, e.is_published,
            (SELECT COUNT(*) FROM Questions q WHERE q.exam_id = e.id) AS question_count,
            (SELECT COALESCE(SUM(q.marks), 0) FROM Questions q WHERE q.exam_id = e.id) AS total_marks,
@@ -376,13 +429,17 @@ examsRouter.get(
            es.status AS session_status,
            es.trust_score AS session_trust_score,
            es.server_deadline AS session_deadline,
+           ea.mode AS accommodation_mode,
+           ea.reason AS accommodation_reason,
            (NOW() BETWEEN e.start_window AND e.end_window) AS is_window_open
          FROM Exams e
          LEFT JOIN Exam_Sessions es
            ON es.exam_id = e.id AND es.student_id = ?
+         LEFT JOIN Exam_Accommodations ea
+           ON ea.exam_id = e.id AND ea.student_id = ?
          WHERE e.is_published = TRUE
          ORDER BY e.start_window ASC, e.id DESC`,
-        [req.user!.sub]
+        [req.user!.sub, req.user!.sub]
       );
       sendSuccess(res, rows);
     } catch (err) {
@@ -800,8 +857,10 @@ examsRouter.post(
         try {
           const [result] = await conn.execute<ResultSetHeader>(
             `INSERT INTO Exams
-              (title, description, duration_minutes, min_trust_score, max_extension_mins, shuffle_questions, shuffle_options, record_video, record_audio, start_window, end_window, is_published, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              (title, description, duration_minutes, min_trust_score, max_extension_mins, shuffle_questions, shuffle_options, record_video, record_audio,
+               strict_behavior_enabled, strictness_preset, behavior_warning_budget, behavior_thresholds_json, lip_movement_mode, live_guidance_enabled,
+               start_window, end_window, is_published, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               body.title,
               body.description ?? null,
@@ -812,6 +871,12 @@ examsRouter.post(
               body.shuffleOptions !== false,
               body.recordVideo !== false,
               Boolean(body.recordAudio),
+              body.strictBehaviorEnabled !== false,
+              body.strictnessPreset ?? 'STRICT',
+              body.behaviorWarningBudget ?? null,
+              body.behaviorThresholds ? JSON.stringify(body.behaviorThresholds) : null,
+              body.lipMovementMode ?? 'LIP_ONLY',
+              body.liveGuidanceEnabled !== false,
               startWin,
               endWin,
               Boolean(body.isPublished),
@@ -1007,6 +1072,12 @@ async function handleUpdateExam(req: AuthenticatedRequest, res: Parameters<typeo
                   shuffle_options = ?,
                   record_video = ?,
                   record_audio = ?,
+                  strict_behavior_enabled = ?,
+                  strictness_preset = ?,
+                  behavior_warning_budget = ?,
+                  behavior_thresholds_json = ?,
+                  lip_movement_mode = ?,
+                  live_guidance_enabled = ?,
                   start_window = ?,
                   end_window = ?,
                   is_published = ?
@@ -1021,6 +1092,14 @@ async function handleUpdateExam(req: AuthenticatedRequest, res: Parameters<typeo
             body.shuffleOptions !== undefined ? Boolean(body.shuffleOptions) : Boolean(existing.shuffle_options ?? true),
             body.recordVideo !== undefined ? Boolean(body.recordVideo) : Boolean(existing.record_video ?? true),
             body.recordAudio !== undefined ? Boolean(body.recordAudio) : Boolean(existing.record_audio ?? false),
+            body.strictBehaviorEnabled !== undefined ? Boolean(body.strictBehaviorEnabled) : Boolean(existing.strict_behavior_enabled ?? true),
+            body.strictnessPreset ?? existing.strictness_preset ?? 'STRICT',
+            body.behaviorWarningBudget !== undefined ? body.behaviorWarningBudget : (existing.behavior_warning_budget ?? null),
+            body.behaviorThresholds !== undefined
+              ? (body.behaviorThresholds ? JSON.stringify(body.behaviorThresholds) : null)
+              : (existing.behavior_thresholds_json ? JSON.stringify(existing.behavior_thresholds_json) : null),
+            body.lipMovementMode ?? existing.lip_movement_mode ?? 'LIP_ONLY',
+            body.liveGuidanceEnabled !== undefined ? Boolean(body.liveGuidanceEnabled) : Boolean(existing.live_guidance_enabled ?? true),
             startWin,
             endWin,
             targetPublished,
@@ -1707,6 +1786,105 @@ examsRouter.delete(
         throw new AppError(404, 'QUESTION_NOT_FOUND', 'Question not found for this exam.');
       }
       sendSuccess(res, { deleted: true, questionId });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const accommodationBodySchema = z.object({
+  studentId: z.coerce.number().int().positive(),
+  mode: z.enum(['STANDARD', 'ADVISORY_ONLY']).default('ADVISORY_ONLY'),
+  reason: z.string().trim().min(3, 'Reason must be at least 3 characters').max(500),
+});
+
+// GET /api/exams/:examId/accommodations (ADMIN | PROCTOR)
+examsRouter.get(
+  '/:examId/accommodations',
+  requireAuth,
+  requireRole('ADMIN', 'PROCTOR'),
+  validate({ params: examIdParamSchema }),
+  async (req, res, next) => {
+    try {
+      const { examId } = req.params as unknown as z.infer<typeof examIdParamSchema>;
+      const rows = await queryRows<RowDataPacket[]>(
+        `SELECT ea.*, u.full_name AS student_name, u.email AS student_email, g.full_name AS granted_by_name
+           FROM Exam_Accommodations ea
+           JOIN Users u ON u.id = ea.student_id
+           JOIN Users g ON g.id = ea.granted_by
+          WHERE ea.exam_id = ?
+          ORDER BY ea.updated_at DESC`,
+        [examId]
+      );
+      sendSuccess(res, rows);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /api/exams/:examId/accommodations (ADMIN | PROCTOR)
+examsRouter.post(
+  '/:examId/accommodations',
+  requireAuth,
+  requireRole('ADMIN', 'PROCTOR'),
+  validate({ params: examIdParamSchema, body: accommodationBodySchema }),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { examId } = req.params as unknown as z.infer<typeof examIdParamSchema>;
+      const body = req.body as z.infer<typeof accommodationBodySchema>;
+
+      await executeSql(
+        `INSERT INTO Exam_Accommodations (exam_id, student_id, mode, reason, granted_by)
+         VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE mode = VALUES(mode), reason = VALUES(reason), granted_by = VALUES(granted_by)`,
+        [examId, body.studentId, body.mode, body.reason, req.user!.sub]
+      );
+
+      void notifyProctorsAndAdmins({
+        type: 'INFO',
+        severity: 'INFO',
+        title: 'Exam Accommodation Granted',
+        message: `Student #${body.studentId} granted ${body.mode} accommodation on exam #${examId}: ${body.reason}`,
+        examTitle: `Exam #${examId}`,
+        payload: { examId, studentId: body.studentId, mode: body.mode, reason: body.reason, grantedBy: req.user!.sub },
+      });
+
+      const rows = await queryRows<RowDataPacket[]>(
+        `SELECT ea.*, u.full_name AS student_name, u.email AS student_email, g.full_name AS granted_by_name
+           FROM Exam_Accommodations ea
+           JOIN Users u ON u.id = ea.student_id
+           JOIN Users g ON g.id = ea.granted_by
+          WHERE ea.exam_id = ? AND ea.student_id = ?
+          LIMIT 1`,
+        [examId, body.studentId]
+      );
+      sendSuccess(res, rows[0], 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// DELETE /api/exams/:examId/accommodations/:studentId (ADMIN | PROCTOR)
+examsRouter.delete(
+  '/:examId/accommodations/:studentId',
+  requireAuth,
+  requireRole('ADMIN', 'PROCTOR'),
+  validate({
+    params: z.object({
+      examId: z.coerce.number().int().positive(),
+      studentId: z.coerce.number().int().positive(),
+    }),
+  }),
+  async (req, res, next) => {
+    try {
+      const { examId, studentId } = req.params as unknown as { examId: number; studentId: number };
+      await executeSql('DELETE FROM Exam_Accommodations WHERE exam_id = ? AND student_id = ?', [
+        examId,
+        studentId,
+      ]);
+      sendSuccess(res, { deleted: true, examId, studentId });
     } catch (err) {
       next(err);
     }

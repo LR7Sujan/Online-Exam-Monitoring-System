@@ -91,10 +91,14 @@ export const StudentTile = memo(function StudentTile({
   let riskColor: 'rose' | 'amber' | 'emerald' = 'emerald';
   let glowClasses = 'border-border bg-surface hover:border-emerald-500/50 hover:bg-surface shadow-sm hover:shadow-layered-sm';
 
+  const isLastBehaviorWarning =
+    Boolean(session.max_behavior_warnings && Number(session.max_behavior_warnings) > 0) &&
+    Number(session.behavior_warning_count ?? 0) >= Number(session.max_behavior_warnings);
+
   if (isTerminated || score < minThreshold) {
     riskColor = 'rose';
     glowClasses = 'border-rose-500/50 bg-rose-500/5 hover:border-rose-500 hover:bg-rose-500/10 shadow-sm hover:shadow-rose-500/10';
-  } else if (isDisconnected || score < 85 || Number(session.total_violations) > 0) {
+  } else if (isDisconnected || score < 85 || Number(session.total_violations) > 0 || isLastBehaviorWarning) {
     riskColor = 'amber';
     glowClasses = 'border-amber-500/40 bg-amber-500/5 hover:border-amber-500 hover:bg-amber-500/10 shadow-sm hover:shadow-amber-500/10';
   }
@@ -239,20 +243,46 @@ export const StudentTile = memo(function StudentTile({
               </span>
             )}
 
-            {Boolean(session.warning_count && session.warning_count > 0) && (
+            {session.max_behavior_warnings && Number(session.max_behavior_warnings) > 0 ? (
               <span
                 data-testid="tile-warning-badge"
-                className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500 max-w-full truncate"
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold max-w-full truncate ${
+                  Number(session.behavior_warning_count ?? 0) >= Number(session.max_behavior_warnings)
+                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-500'
+                    : 'bg-amber-500/15 border-amber-500/35 text-amber-500'
+                }`}
               >
-                <AlertTriangle className="w-2.5 h-2.5 shrink-0 text-amber-500" />
-                <span className="truncate">Warning {session.warning_count}</span>
+                <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">
+                  Warnings {session.behavior_warning_count ?? 0} of {session.max_behavior_warnings}
+                </span>
+              </span>
+            ) : (
+              Boolean(session.warning_count && session.warning_count > 0) && (
+                <span
+                  data-testid="tile-warning-badge"
+                  className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500 max-w-full truncate"
+                >
+                  <AlertTriangle className="w-2.5 h-2.5 shrink-0 text-amber-500" />
+                  <span className="truncate">Warning {session.warning_count}</span>
+                </span>
+              )
+            )}
+
+            {session.sensors && session.sensors.face?.state === 'unavailable' && (
+              <span
+                data-testid="tile-face-unavailable-badge"
+                title={session.sensors.face.reason}
+                className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/35 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-500 max-w-full truncate"
+              >
+                <AlertTriangle className="w-2.5 h-2.5 shrink-0 text-rose-500" />
+                <span className="truncate">Face tracking unavailable</span>
               </span>
             )}
 
             {session.sensors &&
               (session.sensors.camera.state === 'unavailable' ||
                 session.sensors.microphone.state === 'unavailable' ||
-                session.sensors.face.state === 'unavailable' ||
                 session.sensors.phone.state === 'unavailable') && (
                 <span
                   data-testid="tile-sensors-down-badge"

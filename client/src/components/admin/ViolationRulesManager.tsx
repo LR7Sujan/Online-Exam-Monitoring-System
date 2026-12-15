@@ -44,6 +44,13 @@ function getViolationIcon(code: string) {
       return <Copy className="w-3.5 h-3.5 text-teal-400 shrink-0" />;
     case 'DEVTOOLS_OPEN':
       return <Terminal className="w-3.5 h-3.5 text-red-400 shrink-0" />;
+    case 'HEAD_TURN_LEFT':
+    case 'HEAD_TURN_RIGHT':
+    case 'HEAD_LOOK_UP':
+    case 'HEAD_LOOK_DOWN':
+      return <Camera className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+    case 'LIP_MOVEMENT':
+      return <Mic className="w-3.5 h-3.5 text-rose-400 shrink-0" />;
     default:
       return <AlertTriangle className="w-3.5 h-3.5 text-muted-foreground shrink-0" />;
   }

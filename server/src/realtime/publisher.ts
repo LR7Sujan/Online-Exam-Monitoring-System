@@ -55,7 +55,8 @@ export function emitViolationNew(
   const examTitle = String(proctorPayload.examTitle ?? 'Assessment');
   const severity = (proctorPayload.severity as 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO') ?? 'MEDIUM';
 
-  const proctorMsg = `${studentName}: ${violationLabel}, -${penalty} pts, ${examTitle}`;
+  const warningText = proctorPayload.warningText ? ` (${String(proctorPayload.warningText)})` : '';
+  const proctorMsg = `${studentName}: ${violationLabel}${warningText}, -${penalty} pts, ${examTitle}`;
   void notifyProctorsAndAdmins({
     type: 'VIOLATION',
     severity,
@@ -117,23 +118,39 @@ export function emitSessionTerminated(
 
   const studentName = String(proctorPayload.studentName ?? 'Candidate');
   const examTitle = String(proctorPayload.examTitle ?? 'Assessment');
+  const terminationReason = String(
+    proctorPayload.terminationReason ?? studentPayload.reason ?? ''
+  );
+  const isBehaviorLimit = terminationReason === 'BEHAVIOR_WARNING_LIMIT';
+  const maxWarnings = proctorPayload.maxBehaviorWarnings ?? proctorPayload.max_behavior_warnings;
+  const warnCount = proctorPayload.behaviorWarningCount ?? proctorPayload.behavior_warning_count ?? maxWarnings;
+  const countSuffix = maxWarnings ? ` (${warnCount} of ${maxWarnings})` : '';
+  const scorecardUrl = `/proctor/students/${studentId}/exams/${sessionId}`;
 
   void notifyProctorsAndAdmins({
     type: 'TERMINATION',
     severity: 'CRITICAL',
     title: 'Exam Terminated',
-    message: `${studentName}: Exam Terminated (Cheating limit breached), ${examTitle}`,
+    message: isBehaviorLimit
+      ? `${studentName} (${examTitle}) terminated: exceeded behavior warnings${countSuffix}`
+      : `${studentName}: Exam Terminated (Cheating limit breached), ${examTitle}`,
     sessionId,
     studentName,
     examTitle,
-    payload: proctorPayload,
+    payload: {
+      ...proctorPayload,
+      studentId,
+      scorecardUrl,
+    },
   });
 
   void notifyStudent(studentId, {
     type: 'TERMINATION',
     severity: 'CRITICAL',
     title: 'Exam Terminated',
-    message: 'Your assessment was terminated because your trust score dropped below the required threshold.',
+    message: isBehaviorLimit
+      ? 'Your assessment was terminated because you exceeded the maximum allowed behavior warnings.'
+      : 'Your assessment was terminated because your trust score dropped below the required threshold.',
     sessionId,
     studentName,
     examTitle,

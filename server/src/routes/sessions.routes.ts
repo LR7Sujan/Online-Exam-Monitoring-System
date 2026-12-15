@@ -32,6 +32,8 @@ import type { AnswerOption, ExamSessionRow, ResultRow, SessionStatus, SessionWar
 import { AppError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
 import { extractClientIp, startOrResumeExamSession } from './exams.routes.js';
+import { getBehaviorWarningGraceSeconds } from './settings.routes.js';
+import { resolveBehaviorThresholds } from '../config/strictProctoringPresets.js';
 
 export const sessionsRouter = Router();
 
@@ -170,6 +172,8 @@ async function assertSessionAccess(
   const rows = await queryRows<ExamSessionRow[]>(
     `SELECT es.*, e.title AS exam_title, e.duration_minutes, e.min_trust_score, e.max_extension_mins,
             e.record_video, e.record_audio,
+            e.strict_behavior_enabled, e.strictness_preset, e.behavior_thresholds_json,
+            e.lip_movement_mode, e.live_guidance_enabled,
             GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), es.server_deadline)) AS seconds_remaining,
             TIMESTAMPDIFF(SECOND, es.server_deadline, NOW()) AS seconds_overdue,
             TIMESTAMPDIFF(SECOND, es.last_warning_ack_at, NOW()) AS seconds_since_ack
@@ -184,6 +188,16 @@ async function assertSessionAccess(
   if (!session) {
     throw new AppError(404, 'SESSION_NOT_FOUND', 'Exam session not found.');
   }
+
+  const accMode = session.accommodation_mode ?? 'NONE';
+  const effPreset =
+    accMode === 'STANDARD'
+      ? 'STANDARD'
+      : ((session as Record<string, unknown>).strictness_preset as 'STANDARD' | 'STRICT' | 'VERY_STRICT' | 'CUSTOM' | undefined) ?? 'STRICT';
+  (session as Record<string, unknown>).behavior_thresholds = resolveBehaviorThresholds(
+    effPreset,
+    accMode === 'STANDARD' ? null : (session as Record<string, unknown>).behavior_thresholds_json
+  );
 
   if (user!.role === 'STUDENT' && session.student_id !== user!.sub) {
     throw new AppError(403, 'FORBIDDEN', 'You do not have access to this exam session.');
@@ -682,7 +696,7 @@ let violationTypesCache: Map<string, ViolationTypeRow> | null = null;
 export async function getCachedViolationType(code: string): Promise<ViolationTypeRow | undefined> {
   if (!violationTypesCache) {
     const rows = await queryRows<ViolationTypeRow[]>(
-      'SELECT id, code, label, penalty_points, severity FROM Violation_Types'
+      'SELECT id, code, label, penalty_points, severity, counts_toward_warning_limit FROM Violation_Types'
     );
     violationTypesCache = new Map(rows.map((r) => [r.code.toUpperCase(), r]));
   }
@@ -725,7 +739,9 @@ sessionsRouter.post(
     const startHr = process.hrtime.bigint();
     const receivedAtIso = new Date().toISOString();
     const timingDebug =
-      process.env.DEBUG_VIOLATION_TIMING === '1' || process.env.PROCTOR_TIMING_DEBUG === '1';
+      process.env.DEBUG_PROCTORING === '1' ||
+      process.env.DEBUG_VIOLATION_TIMING === '1' ||
+      process.env.PROCTOR_TIMING_DEBUG === '1';
     let connection: Awaited<ReturnType<typeof pool.getConnection>> | null = null;
     try {
       const { sessionId } = req.params as unknown as z.infer<typeof sessionIdParamSchema>;
@@ -788,7 +804,8 @@ sessionsRouter.post(
       // Row-lock only the examinee's session row using primary key (no join, no cross-table lock contention)
       const [lockedRows] = await connection.execute<ExamSessionRow[]>(
         `SELECT id, exam_id, student_id, trust_score, status, pending_warning_log_id,
-                warning_count, last_warning_ack_at,
+                warning_count, max_behavior_warnings, behavior_warning_count, termination_reason,
+                accommodation_mode, last_warning_ack_at,
                 TIMESTAMPDIFF(SECOND, last_warning_ack_at, NOW()) AS seconds_since_ack
            FROM Exam_Sessions
           WHERE id = ?
@@ -833,7 +850,10 @@ sessionsRouter.post(
         return;
       }
 
-      const graceSeconds = env.WARNING_GRACE_SECONDS ?? 5;
+      const countsTowardLimit = Boolean(vType.counts_toward_warning_limit);
+      const graceSeconds = countsTowardLimit
+        ? await getBehaviorWarningGraceSeconds()
+        : (env.WARNING_GRACE_SECONDS ?? 5);
       const lockedSinceAck =
         lockedSession.seconds_since_ack !== null && lockedSession.seconds_since_ack !== undefined
           ? Number(lockedSession.seconds_since_ack)
@@ -877,9 +897,60 @@ sessionsRouter.post(
       );
       const logId = insertResult.insertId;
 
-      // Deterministically derive updated trust score and status without extra DB round trip
+      // Advisory-only accommodation: log event for proctor visibility, but restore score/status (no warning, no termination)
+      if (lockedSession.accommodation_mode === 'ADVISORY_ONLY' && countsTowardLimit) {
+        await connection.execute(
+          `UPDATE Exam_Sessions
+              SET trust_score = ?,
+                  status = ?
+            WHERE id = ?`,
+          [lockedSession.trust_score, lockedSession.status, sessionId]
+        );
+        await connection.commit();
+        connection.release();
+        connection = null;
+
+        const advisoryPayload = {
+          logId,
+          code: vType.code,
+          advisoryOnly: true,
+          penaltyApplied: 0,
+          trust_score: lockedSession.trust_score,
+          trustScore: lockedSession.trust_score,
+          minTrustScore,
+          status: lockedSession.status,
+          max_behavior_warnings: null,
+          behavior_warning_count: Number(lockedSession.behavior_warning_count ?? 0),
+          debounced: false,
+        };
+        setCachedIdempotentViolation(sessionId, idempotencyKey, 201, advisoryPayload);
+        sendSuccess(res, advisoryPayload, 201);
+        return;
+      }
+
+      // Deterministically derive updated trust score, behavior warning budget, and status
       const newTrustScore = Math.max(0, lockedSession.trust_score - vType.penalty_points);
-      const isTerminated = newTrustScore < minTrustScore;
+      const maxBehaviorWarnings =
+        lockedSession.max_behavior_warnings !== null && lockedSession.max_behavior_warnings !== undefined
+          ? Number(lockedSession.max_behavior_warnings)
+          : null;
+      const currentBehaviorCount = Number(lockedSession.behavior_warning_count ?? 0);
+      const behaviorLimitReached =
+        countsTowardLimit && maxBehaviorWarnings !== null && currentBehaviorCount >= maxBehaviorWarnings;
+      const nextBehaviorCount =
+        countsTowardLimit && !behaviorLimitReached ? currentBehaviorCount + 1 : currentBehaviorCount;
+      const warningText =
+        countsTowardLimit && maxBehaviorWarnings !== null && !behaviorLimitReached
+          ? `Warning ${nextBehaviorCount} of ${maxBehaviorWarnings}`
+          : null;
+
+      const isTrustTerminated = newTrustScore < minTrustScore;
+      const isTerminated = isTrustTerminated || behaviorLimitReached;
+      const terminationReason = behaviorLimitReached
+        ? 'BEHAVIOR_WARNING_LIMIT'
+        : isTrustTerminated
+          ? 'TRUST_SCORE_BELOW_MIN'
+          : null;
       const newStatus: SessionStatus = isTerminated ? 'TERMINATED_CHEATING' : lockedSession.status;
 
       const signedSnapshotUrl = savedSnapshotUrl ? generateSignedSnapshotUrl(savedSnapshotUrl, logId) : null;
@@ -888,6 +959,7 @@ sessionsRouter.post(
         logId,
         sessionId,
         examId: lockedSession.exam_id,
+        examTitle: exam?.title,
         studentId: lockedSession.student_id,
         studentName: req.user!.fullName,
         violationCode: vType.code,
@@ -899,12 +971,31 @@ sessionsRouter.post(
         minTrustScore,
         status: newStatus,
         sessionStatus: newStatus,
+        max_behavior_warnings: maxBehaviorWarnings,
+        maxBehaviorWarnings,
+        behavior_warning_count: nextBehaviorCount,
+        behaviorWarningCount: nextBehaviorCount,
+        termination_reason: terminationReason,
+        terminationReason,
+        warningText,
         snapshot_url: signedSnapshotUrl ?? savedSnapshotUrl,
         snapshotUrl: signedSnapshotUrl ?? savedSnapshotUrl,
+        snapshotStatus: initialSnapshotStatus,
+        snapshot_status: initialSnapshotStatus,
         occurredAt: new Date().toISOString(),
       };
 
       if (newStatus === 'TERMINATED_CHEATING') {
+        await connection.execute(
+          `UPDATE Exam_Sessions
+              SET status = 'TERMINATED_CHEATING',
+                  termination_reason = ?,
+                  ended_at = COALESCE(ended_at, NOW()),
+                  pending_warning_log_id = NULL
+            WHERE id = ?`,
+          [terminationReason, sessionId]
+        );
+
         await connection.commit();
         connection.release();
         connection = null;
@@ -915,23 +1006,28 @@ sessionsRouter.post(
         );
         const gradedResult = resultSets[0]?.[0] ?? null;
 
-        sendSuccess(
-          res,
-          {
-            logId,
-            code: vType.code,
-            penaltyApplied: vType.penalty_points,
-            trust_score: newTrustScore,
-            trustScore: newTrustScore,
-            minTrustScore,
-            status: newStatus,
-            snapshot_url: savedSnapshotUrl,
-            snapshotUrl: savedSnapshotUrl,
-            debounced: false,
-            result: gradedResult,
-          },
-          201
-        );
+        const termResponseData = {
+          logId,
+          code: vType.code,
+          penaltyApplied: vType.penalty_points,
+          trust_score: newTrustScore,
+          trustScore: newTrustScore,
+          minTrustScore,
+          status: newStatus,
+          max_behavior_warnings: maxBehaviorWarnings,
+          maxBehaviorWarnings,
+          behavior_warning_count: nextBehaviorCount,
+          behaviorWarningCount: nextBehaviorCount,
+          termination_reason: terminationReason,
+          terminationReason,
+          snapshot_url: signedSnapshotUrl ?? savedSnapshotUrl,
+          snapshotUrl: signedSnapshotUrl ?? savedSnapshotUrl,
+          debounced: false,
+          result: gradedResult,
+        };
+        setCachedIdempotentViolation(sessionId, idempotencyKey, 201, termResponseData);
+
+        sendSuccess(res, termResponseData, 201);
 
         // Async socket broadcast via setImmediate
         setImmediate(() => {
@@ -944,14 +1040,25 @@ sessionsRouter.post(
           emitSessionTerminated(
             lockedSession.student_id,
             sessionId,
-            { ...basePayload, reason: vType.code, result: gradedResult },
+            { ...basePayload, reason: terminationReason ?? vType.code, result: gradedResult },
             {
               sessionId,
               trust_score: newTrustScore,
               status: newStatus,
-              reason: vType.code,
+              reason: terminationReason ?? vType.code,
             }
           );
+          if (timingDebug) {
+            const publishedMs = Number(process.hrtime.bigint() - startHr) / 1e6;
+            console.info('[ViolationTiming]', {
+              sessionId,
+              code: vType.code,
+              idempotencyKey,
+              terminated: true,
+              terminationReason,
+              publishedMs: Number(publishedMs.toFixed(2)),
+            });
+          }
         });
         return;
       }
@@ -966,9 +1073,15 @@ sessionsRouter.post(
         FULLSCREEN_EXIT: 'Full-screen mode exited. Return to full-screen mode immediately.',
         COPY_PASTE: 'Clipboard copy or paste attempt intercepted. External copying is prohibited.',
         DEVTOOLS_OPEN: 'Developer tools detected. Close inspect and devtools immediately.',
+        HEAD_TURN_LEFT: 'Head turned left away from the screen. Keep your eyes focused on the exam.',
+        HEAD_TURN_RIGHT: 'Head turned right away from the screen. Keep your eyes focused on the exam.',
+        HEAD_LOOK_UP: 'Head tilted upward away from the screen. Keep your eyes focused on the exam.',
+        HEAD_LOOK_DOWN: 'Head tilted downward away from the screen. Keep your eyes focused on the exam.',
+        LIP_MOVEMENT: 'Lip movement detected. Do not speak or mouth answers during the exam.',
       };
-      const warningMessage =
+      const baseWarningMessage =
         warningMessages[vType.code] ?? `${vType.label}: Violation detected. Please adhere to proctoring guidelines.`;
+      const warningMessage = warningText ? `${warningText}: ${baseWarningMessage}` : baseWarningMessage;
 
       const [warningInsert] = await connection.execute<ResultSetHeader>(
         `INSERT INTO Session_Warnings (session_id, log_id, violation_code, message, penalty_points, trust_score_after, issued_at)
@@ -980,9 +1093,10 @@ sessionsRouter.post(
       await connection.execute(
         `UPDATE Exam_Sessions
             SET pending_warning_log_id = ?,
-                warning_count = warning_count + 1
+                warning_count = warning_count + 1,
+                behavior_warning_count = behavior_warning_count + ?
           WHERE id = ?`,
-        [logId, sessionId]
+        [logId, countsTowardLimit ? 1 : 0, sessionId]
       );
 
       await connection.commit();
@@ -998,9 +1112,12 @@ sessionsRouter.post(
         violationCode: vType.code,
         violationLabel: vType.label,
         message: warningMessage,
+        warningText,
         penaltyPoints: vType.penalty_points,
         trustScoreAfter: newTrustScore,
         warningCount: newWarningCount,
+        maxBehaviorWarnings,
+        behaviorWarningCount: nextBehaviorCount,
         issuedAt: new Date().toISOString(),
         snapshot_url: signedSnapshotUrl ?? savedSnapshotUrl,
         snapshotUrl: signedSnapshotUrl ?? savedSnapshotUrl,
@@ -1017,6 +1134,13 @@ sessionsRouter.post(
         trustScore: newTrustScore,
         minTrustScore,
         status: newStatus,
+        max_behavior_warnings: maxBehaviorWarnings,
+        maxBehaviorWarnings,
+        behavior_warning_count: nextBehaviorCount,
+        behaviorWarningCount: nextBehaviorCount,
+        termination_reason: terminationReason,
+        terminationReason,
+        warningText,
         snapshot_url: signedSnapshotUrl ?? savedSnapshotUrl,
         snapshotUrl: signedSnapshotUrl ?? savedSnapshotUrl,
         debounced: false,
@@ -1088,7 +1212,13 @@ sessionsRouter.post(
         throw new AppError(404, 'WARNING_NOT_FOUND', 'Warning not found for this exam session.');
       }
 
-      const graceSeconds = env.WARNING_GRACE_SECONDS ?? 5;
+      const ackViolationType = warning.violation_code
+        ? await getCachedViolationType(String(warning.violation_code))
+        : undefined;
+      const countsTowardLimit = Boolean(ackViolationType?.counts_toward_warning_limit);
+      const graceSeconds = countsTowardLimit
+        ? await getBehaviorWarningGraceSeconds()
+        : (env.WARNING_GRACE_SECONDS ?? 5);
 
       if (warning.acknowledged_at) {
         await connection.rollback();

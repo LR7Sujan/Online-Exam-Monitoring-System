@@ -100,12 +100,18 @@ export function ExamScorecardPage() {
           return item;
         });
 
+        const newBehaviorCount =
+          typeof updatedRow?.behavior_warning_count === 'number'
+            ? updatedRow.behavior_warning_count
+            : old.integrity.behaviorWarningCount;
+
         return {
           ...old,
           integrity: {
             ...old.integrity,
             finalTrustScore: newTrust,
             integrityStatus: newIntegrityStatus,
+            behaviorWarningCount: newBehaviorCount,
           },
           timeline: newTimeline,
         };
@@ -122,6 +128,20 @@ export function ExamScorecardPage() {
       setPendingLogId(null);
       const msg = err instanceof Error ? err.message : 'Operation failed';
       toast.error(`Review update failed: ${msg}`);
+    },
+  });
+
+  const reinstateMutation = useMutation({
+    mutationFn: () =>
+      api.post(`/proctor/sessions/${sessId}/reinstate`, {
+        reason: 'Reinstated after dismissing behavior warnings below limit',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['session-scorecard', sessId] });
+      toast.success('Session reinstated to IN_PROGRESS');
+    },
+    onError: () => {
+      toast.error('Failed to reinstate session');
     },
   });
 
@@ -262,6 +282,34 @@ export function ExamScorecardPage() {
             <span className="text-[10px] text-muted-foreground mt-0.5">
               Min Required: {integrity.minRequiredScore}%
             </span>
+            {integrity.maxBehaviorWarnings != null && (
+              <span className="text-[10px] font-mono text-muted-foreground mt-0.5" data-testid="scorecard-behavior-warnings">
+                Behavior Warnings: {integrity.behaviorWarningCount ?? 0} of {integrity.maxBehaviorWarnings}
+              </span>
+            )}
+            {integrity.terminationReason === 'BEHAVIOR_WARNING_LIMIT' && (
+              <span className="text-[10px] font-semibold text-rose-400 mt-0.5" data-testid="scorecard-termination-reason">
+                Terminated: Warning Limit Reached
+              </span>
+            )}
+            {integrity.accommodationMode && integrity.accommodationMode !== 'NONE' && (
+              <span className="text-[10px] font-semibold text-brand mt-0.5" data-testid="scorecard-accommodation">
+                Accommodation ({integrity.accommodationMode}): {integrity.accommodationReason || 'Active'}
+              </span>
+            )}
+            {header.status === 'TERMINATED_CHEATING' &&
+              integrity.maxBehaviorWarnings != null &&
+              (integrity.behaviorWarningCount ?? 0) < integrity.maxBehaviorWarnings && (
+                <button
+                  type="button"
+                  data-testid="reinstate-session-btn"
+                  disabled={reinstateMutation.isPending}
+                  onClick={() => reinstateMutation.mutate()}
+                  className="mt-1.5 py-1 px-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {reinstateMutation.isPending ? 'Reinstating...' : 'Reinstate session'}
+                </button>
+              )}
           </div>
         </div>
       </div>
@@ -431,6 +479,26 @@ export function ExamScorecardPage() {
                       <span className="text-[11px] text-muted-foreground mt-0.5 block">
                         At {new Date(item.occurredAt).toLocaleTimeString()}
                       </span>
+                      {item.warningMessage && (
+                        <span className="text-[11px] font-mono text-amber-400 mt-0.5 block">
+                          {item.warningMessage}
+                        </span>
+                      )}
+                      {item.evidenceMeta && (
+                        <div className="flex flex-wrap gap-1.5 mt-1 text-[10px] font-mono text-muted-foreground">
+                          {typeof item.evidenceMeta.direction === 'string' && (
+                            <span className="px-1.5 py-0.5 rounded bg-surface-elevated border border-border">
+                              Dir: {item.evidenceMeta.direction}
+                              {typeof item.evidenceMeta.angleDeg === 'number' ? ` (${item.evidenceMeta.angleDeg}°)` : ''}
+                            </span>
+                          )}
+                          {typeof item.evidenceMeta.deltaLipAperture === 'number' && (
+                            <span className="px-1.5 py-0.5 rounded bg-surface-elevated border border-border">
+                              Lip Δ: {item.evidenceMeta.deltaLipAperture}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <span

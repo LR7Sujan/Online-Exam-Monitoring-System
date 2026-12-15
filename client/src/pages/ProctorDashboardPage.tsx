@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { AnimatePresence } from 'framer-motion';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
@@ -286,13 +287,42 @@ export function ProctorDashboardPage({ initialTab = 'monitor' }: { initialTab?: 
     // Session Terminated Event
     const onSessionTerminated = (payload: {
       sessionId: number;
+      studentId?: number;
       studentName?: string;
       examTitle?: string;
       reason?: string;
+      terminationReason?: string;
+      maxBehaviorWarnings?: number;
+      behaviorWarningCount?: number;
+      occurredAt?: string;
     }) => {
       playPingSound('critical');
       triggerTileShake(payload.sessionId);
       removeLiveTile(payload.sessionId, payload.studentName, payload.examTitle, 'TERMINATED');
+      const isBehaviorLimit =
+        (payload.terminationReason ?? payload.reason) === 'BEHAVIOR_WARNING_LIMIT';
+      const studentLabel = payload.studentName || 'Candidate';
+      const examLabel = payload.examTitle || 'Assessment';
+      const timeLabel = payload.occurredAt
+        ? new Date(payload.occurredAt).toLocaleTimeString()
+        : new Date().toLocaleTimeString();
+      const countText = payload.maxBehaviorWarnings
+        ? ` (${payload.behaviorWarningCount ?? payload.maxBehaviorWarnings} of ${payload.maxBehaviorWarnings})`
+        : '';
+      const msg = isBehaviorLimit
+        ? `${studentLabel} — ${examLabel} (${timeLabel}): terminated: exceeded behavior warnings${countText}`
+        : `${studentLabel} — ${examLabel} (${timeLabel}): session terminated`;
+      toast.error(msg, {
+        duration: 8000,
+        ...(payload.studentId
+          ? {
+              action: {
+                label: 'Scorecard',
+                onClick: () => navigate(`/proctor/students/${payload.studentId}/exams/${payload.sessionId}`),
+              },
+            }
+          : {}),
+      });
     };
 
     // Exam Submitted Event

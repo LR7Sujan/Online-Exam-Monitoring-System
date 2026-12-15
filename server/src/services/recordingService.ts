@@ -37,7 +37,7 @@ export interface RecordingNoteRow extends RowDataPacket {
 export interface ReviewTimelineEvent {
   id: string;
   logId?: number;
-  type: 'VIOLATION' | 'WARNING';
+  type: 'VIOLATION' | 'WARNING' | 'TERMINATION';
   code: string;
   label: string;
   penalty: number;
@@ -47,6 +47,7 @@ export interface ReviewTimelineEvent {
   status?: string;
   snapshotUrl?: string | null;
   snapshotStatus?: string | null;
+  evidenceMeta?: Record<string, unknown> | null;
   reviewedBy?: number | null;
   reviewerName?: string | null;
   reviewedAt?: string | null;

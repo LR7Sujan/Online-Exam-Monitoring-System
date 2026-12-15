@@ -134,6 +134,7 @@ const envSchema = z.object({
   UPLOADS_DIR: z.string().default(isTestEnv ? './server/uploads-test' : './server/uploads'),
   EXTENSION_GRACE_SECONDS: z.coerce.number().int().min(0).default(180),
   WARNING_GRACE_SECONDS: z.coerce.number().int().min(0).default(5),
+  BEHAVIOR_WARNING_GRACE_SECONDS: z.coerce.number().int().min(0).default(2),
   RECORDING_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   RECORDING_MAX_STORAGE_GB: z.coerce.number().positive().default(5),
   STORAGE_PROVIDER: z.enum(['blob', 's3', 'local']).default(isTestEnv ? 'local' : 'local'),

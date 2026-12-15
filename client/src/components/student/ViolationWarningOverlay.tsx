@@ -20,6 +20,16 @@ interface ViolationWarningOverlayProps {
 
 function getPlainReason(code?: string, defaultMsg?: string): string {
   switch (code) {
+    case 'HEAD_TURN_LEFT':
+      return 'Do not turn your head to the left. Keep your face towards the screen.';
+    case 'HEAD_TURN_RIGHT':
+      return 'Do not turn your head to the right. Keep your face towards the screen.';
+    case 'HEAD_LOOK_UP':
+      return 'Do not look up away from the screen. Keep your face towards the screen.';
+    case 'HEAD_LOOK_DOWN':
+      return 'Do not look down away from the screen. Keep your face towards the screen.';
+    case 'LIP_MOVEMENT':
+      return 'Lip movement detected. Do not speak or move your lips during the exam.';
     case 'MULTIPLE_FACES':
       return 'Multiple faces were detected for more than 5 seconds';
     case 'PHONE_DETECTED':
@@ -47,7 +57,6 @@ export function ViolationWarningOverlay({
   onProceedToResult,
 }: ViolationWarningOverlayProps) {
   const [countdown, setCountdown] = useState<number>(3);
-  const [ackCountdown, setAckCountdown] = useState<number>(2);
   const ackButtonRef = useRef<HTMLButtonElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -55,32 +64,12 @@ export function ViolationWarningOverlay({
     warning?.isTerminated || warning?.status === 'TERMINATED_CHEATING';
   const isPending = Boolean(warning?.isPending);
 
-  // 2-second mandatory delay for acknowledgment button once server confirms warning
+  // Focus button as soon as warning is confirmed
   useEffect(() => {
-    if (!warning || isTerminated || isPending) {
-      setAckCountdown(2);
-      return;
-    }
-    setAckCountdown(2);
-    const timer = setInterval(() => {
-      setAckCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [warning, isTerminated, isPending]);
-
-  // Focus trap & focus button once countdown expires
-  useEffect(() => {
-    if (warning && !isTerminated && ackCountdown === 0) {
+    if (warning && !isTerminated && !isPending) {
       ackButtonRef.current?.focus();
     }
-  }, [warning, isTerminated, ackCountdown]);
+  }, [warning, isTerminated, isPending]);
 
   // Lockscreen auto-redirect timer for TERMINATED_CHEATING
   useEffect(() => {
@@ -149,6 +138,22 @@ export function ViolationWarningOverlay({
   const trustScore = warning.trustScore ?? warning.warning?.trustScoreAfter ?? 100;
   const minThreshold = warning.minTrustScore ?? 50;
 
+  const maxBehaviorWarnings =
+    warning.maxBehaviorWarnings ?? warning.max_behavior_warnings ?? null;
+  const behaviorWarningCount =
+    warning.behaviorWarningCount ?? warning.behavior_warning_count ?? null;
+  const behaviorRemaining =
+    maxBehaviorWarnings != null && behaviorWarningCount != null
+      ? Math.max(0, maxBehaviorWarnings - behaviorWarningCount)
+      : null;
+  const warningBadgeLabel =
+    warning.warningText ||
+    (maxBehaviorWarnings != null && behaviorWarningCount != null
+      ? `Warning ${behaviorWarningCount} of ${maxBehaviorWarnings}`
+      : `Warning ${warningCount}`);
+  const terminationReason =
+    warning.terminationReason ?? warning.termination_reason ?? null;
+  const isBehaviorLimitTermination = terminationReason === 'BEHAVIOR_WARNING_LIMIT';
   const snapshotUrl =
     (warning as unknown as { snapshotUrl?: string | null }).snapshotUrl ??
     (warning as unknown as { snapshot_url?: string | null }).snapshot_url ??
@@ -249,16 +254,24 @@ export function ViolationWarningOverlay({
                   id="warning-dialog-title"
                   className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground"
                 >
-                  Exam Terminated: Cheating Limit Breached
+                  {isBehaviorLimitTermination
+                    ? 'Exam Ended: Warning Limit Exceeded'
+                    : 'Exam Terminated: Cheating Limit Breached'}
                 </h2>
                 <p
                   id="warning-dialog-desc"
                   className="text-xs text-muted-foreground leading-relaxed px-1"
                 >
-                  Your trust score dropped to{' '}
-                  <strong className="text-foreground font-mono font-bold">{trustScore}%</strong>,
-                  falling below the authoritative minimum requirement of{' '}
-                  <strong className="text-rose-500 font-mono font-bold">{minThreshold}%</strong>.
+                  {isBehaviorLimitTermination ? (
+                    'Your exam was ended because you exceeded the allowed number of warnings. Your proctor has been notified.'
+                  ) : (
+                    <>
+                      Your trust score dropped to{' '}
+                      <strong className="text-foreground font-mono font-bold">{trustScore}%</strong>,
+                      falling below the authoritative minimum requirement of{' '}
+                      <strong className="text-rose-500 font-mono font-bold">{minThreshold}%</strong>.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -309,7 +322,7 @@ export function ViolationWarningOverlay({
 
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-500">
-                    Warning {warningCount}
+                    {isPending ? 'Recording warning...' : warningBadgeLabel}
                   </span>
                   <span className="rounded-full border border-border bg-surface-elevated/80 px-2.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                     Min Required: {minThreshold}%
@@ -324,12 +337,21 @@ export function ViolationWarningOverlay({
                   className="text-base sm:text-lg font-extrabold tracking-tight text-foreground leading-snug"
                 >
                   {isPending
-                    ? 'Recording penalty...'
-                    : 'A penalty has occurred and a warning has been issued'}
+                    ? 'Recording warning...'
+                    : `${warningBadgeLabel}: Integrity Warning Issued`}
                 </h2>
                 <div className="p-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-foreground leading-relaxed">
                   {plainReason}
                 </div>
+                {!isPending && behaviorRemaining !== null && (
+                  <p className="text-[11px] font-mono font-semibold text-amber-400" data-testid="warnings-remaining-text">
+                    {behaviorRemaining === 1
+                      ? '1 warning left; the next violation will end your exam.'
+                      : behaviorRemaining === 0
+                        ? '0 warnings left; the next violation will end your exam.'
+                        : `${behaviorRemaining} warnings left.`}
+                  </p>
+                )}
               </div>
 
               {/* Penalty Points & Trust Score Display */}
@@ -342,7 +364,7 @@ export function ViolationWarningOverlay({
                     {isPending ? '...' : `-${penaltyPoints} pts`}
                   </span>
                   <span className="text-[10px] font-mono text-muted-foreground">
-                    {isPending ? 'Recording penalty...' : 'Trust Penalty'}
+                    {isPending ? 'Recording warning...' : 'Trust Penalty'}
                   </span>
                 </div>
 
@@ -392,27 +414,21 @@ export function ViolationWarningOverlay({
                 </p>
               </div>
 
-              {/* Primary Action Button (Enabled after 2 seconds) */}
+              {/* Primary Action Button */}
               <div className="pt-0.5">
                 <button
                   ref={ackButtonRef}
                   type="button"
                   data-testid="warning-ack-btn"
-                  disabled={isPending || ackCountdown > 0}
+                  disabled={isPending}
                   onClick={onDismiss}
                   className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition-all shadow-md flex items-center justify-center gap-2 ${
-                    isPending || ackCountdown > 0
+                    isPending
                       ? 'bg-muted text-muted-foreground cursor-not-allowed border border-border opacity-70'
                       : 'text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 active:scale-[0.99] cursor-pointer shadow-accent/20'
                   }`}
                 >
-                  <span>
-                    {isPending
-                      ? 'Recording penalty...'
-                      : ackCountdown > 0
-                      ? `OK, I understand (${ackCountdown}s)`
-                      : 'OK, I understand'}
-                  </span>
+                  <span>{isPending ? 'Recording warning...' : 'I understand'}</span>
                 </button>
               </div>
             </div>

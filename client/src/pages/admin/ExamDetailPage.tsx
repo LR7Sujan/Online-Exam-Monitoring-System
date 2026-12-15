@@ -2,6 +2,11 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  StrictProctoringSettingsPanel,
+  STRICTNESS_PRESET_VALUES,
+  type StrictProctoringSettingsValue,
+} from '../../components/admin/StrictProctoringSettingsPanel';
+import {
   AlertCircle,
   AlertTriangle,
   ArrowDown,
@@ -128,6 +133,17 @@ export function ExamDetailPage() {
   const [shuffleOptions, setShuffleOptions] = useState(true);
   const [recordVideo, setRecordVideo] = useState(true);
   const [recordAudio, setRecordAudio] = useState(false);
+  const [strictProctoring, setStrictProctoring] = useState<StrictProctoringSettingsValue>({
+    strictBehaviorEnabled: true,
+    strictnessPreset: 'STRICT',
+    behaviorWarningBudget: null,
+    behaviorThresholds: { ...STRICTNESS_PRESET_VALUES.STRICT },
+    lipMovementMode: 'LIP_ONLY',
+    liveGuidanceEnabled: true,
+  });
+  const [accStudentId, setAccStudentId] = useState('');
+  const [accMode, setAccMode] = useState<'STANDARD' | 'ADVISORY_ONLY'>('ADVISORY_ONLY');
+  const [accReason, setAccReason] = useState('');
   const [startWindow, setStartWindow] = useState('');
   const [endWindow, setEndWindow] = useState('');
   const [isEditingParams, setIsEditingParams] = useState(false);
@@ -183,6 +199,35 @@ export function ExamDetailPage() {
       setShuffleOptions(exam.shuffle_options !== undefined ? Boolean(exam.shuffle_options) : true);
       setRecordVideo(exam.record_video !== undefined ? Boolean(exam.record_video) : true);
       setRecordAudio(exam.record_audio !== undefined ? Boolean(exam.record_audio) : false);
+      const preset = (exam as unknown as { strictness_preset?: StrictProctoringSettingsValue['strictnessPreset'] }).strictness_preset ?? 'STRICT';
+      const baseThresh =
+        preset !== 'CUSTOM' && STRICTNESS_PRESET_VALUES[preset]
+          ? STRICTNESS_PRESET_VALUES[preset]
+          : STRICTNESS_PRESET_VALUES.STRICT;
+      const rawThresh = (exam as unknown as { behavior_thresholds_json?: unknown }).behavior_thresholds_json;
+      let parsedThresh = { ...baseThresh };
+      if (rawThresh) {
+        try {
+          const obj = typeof rawThresh === 'string' ? JSON.parse(rawThresh) : rawThresh;
+          if (obj && typeof obj === 'object') {
+            parsedThresh = { ...baseThresh, ...(obj as Record<string, number>) };
+          }
+        } catch {
+          // ignore
+        }
+      }
+      setStrictProctoring({
+        strictBehaviorEnabled: (exam as unknown as { strict_behavior_enabled?: boolean | number }).strict_behavior_enabled !== undefined
+          ? Boolean((exam as unknown as { strict_behavior_enabled?: boolean | number }).strict_behavior_enabled)
+          : true,
+        strictnessPreset: preset,
+        behaviorWarningBudget: (exam as unknown as { behavior_warning_budget?: number | null }).behavior_warning_budget ?? null,
+        behaviorThresholds: parsedThresh,
+        lipMovementMode: (exam as unknown as { lip_movement_mode?: StrictProctoringSettingsValue['lipMovementMode'] }).lip_movement_mode ?? 'LIP_ONLY',
+        liveGuidanceEnabled: (exam as unknown as { live_guidance_enabled?: boolean | number }).live_guidance_enabled !== undefined
+          ? Boolean((exam as unknown as { live_guidance_enabled?: boolean | number }).live_guidance_enabled)
+          : true,
+      });
 
       // Format ISO string to datetime-local input format (YYYY-MM-DDTHH:mm)
       const toLocalDt = (isoStr: string) => {
@@ -644,6 +689,12 @@ export function ExamDetailPage() {
       shuffleOptions,
       recordVideo,
       recordAudio,
+      strictBehaviorEnabled: strictProctoring.strictBehaviorEnabled,
+      strictnessPreset: strictProctoring.strictnessPreset,
+      behaviorWarningBudget: strictProctoring.behaviorWarningBudget,
+      behaviorThresholds: strictProctoring.behaviorThresholds,
+      lipMovementMode: strictProctoring.lipMovementMode,
+      liveGuidanceEnabled: strictProctoring.liveGuidanceEnabled,
       startWindow: startWindow ? new Date(startWindow).toISOString() : undefined,
       endWindow: endWindow ? new Date(endWindow).toISOString() : undefined,
     });
@@ -660,6 +711,35 @@ export function ExamDetailPage() {
       setShuffleOptions(exam.shuffle_options !== undefined ? Boolean(exam.shuffle_options) : true);
       setRecordVideo(exam.record_video !== undefined ? Boolean(exam.record_video) : true);
       setRecordAudio(exam.record_audio !== undefined ? Boolean(exam.record_audio) : false);
+      const preset = (exam as unknown as { strictness_preset?: StrictProctoringSettingsValue['strictnessPreset'] }).strictness_preset ?? 'STRICT';
+      const baseThresh =
+        preset !== 'CUSTOM' && STRICTNESS_PRESET_VALUES[preset]
+          ? STRICTNESS_PRESET_VALUES[preset]
+          : STRICTNESS_PRESET_VALUES.STRICT;
+      const rawThresh = (exam as unknown as { behavior_thresholds_json?: unknown }).behavior_thresholds_json;
+      let parsedThresh = { ...baseThresh };
+      if (rawThresh) {
+        try {
+          const obj = typeof rawThresh === 'string' ? JSON.parse(rawThresh) : rawThresh;
+          if (obj && typeof obj === 'object') {
+            parsedThresh = { ...baseThresh, ...(obj as Record<string, number>) };
+          }
+        } catch {
+          // ignore
+        }
+      }
+      setStrictProctoring({
+        strictBehaviorEnabled: (exam as unknown as { strict_behavior_enabled?: boolean | number }).strict_behavior_enabled !== undefined
+          ? Boolean((exam as unknown as { strict_behavior_enabled?: boolean | number }).strict_behavior_enabled)
+          : true,
+        strictnessPreset: preset,
+        behaviorWarningBudget: (exam as unknown as { behavior_warning_budget?: number | null }).behavior_warning_budget ?? null,
+        behaviorThresholds: parsedThresh,
+        lipMovementMode: (exam as unknown as { lip_movement_mode?: StrictProctoringSettingsValue['lipMovementMode'] }).lip_movement_mode ?? 'LIP_ONLY',
+        liveGuidanceEnabled: (exam as unknown as { live_guidance_enabled?: boolean | number }).live_guidance_enabled !== undefined
+          ? Boolean((exam as unknown as { live_guidance_enabled?: boolean | number }).live_guidance_enabled)
+          : true,
+      });
       setIsEditingParams(false);
       setErrors({});
     }
@@ -1110,6 +1190,75 @@ export function ExamDetailPage() {
                       <span className="text-[10px] text-muted-foreground">Also record microphone stream (disclosed in consent, default OFF)</span>
                     </div>
                   </label>
+                </div>
+
+                <div className="pt-2">
+                  <StrictProctoringSettingsPanel
+                    value={strictProctoring}
+                    questionCount={questions.length || 1}
+                    disabled={!isEditingParams}
+                    onChange={setStrictProctoring}
+                  />
+                </div>
+
+                {/* Student Accommodations Panel */}
+                <div className="pt-2 rounded-2xl border border-border bg-surface-elevated/60 p-4 space-y-3" data-testid="exam-accommodations-panel">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-foreground uppercase tracking-wider">
+                        Student Accommodations
+                      </h4>
+                      <p className="text-[11px] text-muted-foreground">
+                        Grant Standard or Advisory-only monitoring for medical/accessibility needs
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Student ID"
+                      value={accStudentId}
+                      onChange={(e) => setAccStudentId(e.target.value.replace(/[^0-9]/g, ''))}
+                      className="w-28 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                    />
+                    <select
+                      value={accMode}
+                      onChange={(e) => setAccMode(e.target.value as 'STANDARD' | 'ADVISORY_ONLY')}
+                      className="rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                    >
+                      <option value="ADVISORY_ONLY">Advisory only (no warnings/termination)</option>
+                      <option value="STANDARD">Standard sensitivity</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Reason (e.g. speech/motor condition)"
+                      value={accReason}
+                      onChange={(e) => setAccReason(e.target.value)}
+                      className="flex-1 min-w-[180px] rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                    />
+                    <button
+                      type="button"
+                      disabled={!accStudentId || accReason.trim().length < 3}
+                      onClick={async () => {
+                        try {
+                          await api.post(`/exams/${exam.id}/accommodations`, {
+                            studentId: Number(accStudentId),
+                            mode: accMode,
+                            reason: accReason.trim(),
+                          });
+                          setAccStudentId('');
+                          setAccReason('');
+                          toast.success('Accommodation saved');
+                        } catch {
+                          toast.error('Failed to save accommodation');
+                        }
+                      }}
+                      className="py-1.5 px-3 rounded-xl bg-brand text-brand-foreground text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      Save
+                    </button>
+                  </div>
                 </div>
 
                 {/* Small Exam Permutations Notice Banner */}

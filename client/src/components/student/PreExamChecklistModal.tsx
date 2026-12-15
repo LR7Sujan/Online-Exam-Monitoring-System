@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import { LiveDot } from '../ui/LiveDot';
 import { mediaSession } from '../../proctoring/mediaSession';
+import { CalibrationAccumulator } from '../../proctoring/headAndLipMath';
+import { saveCalibrationBaseline, clearCalibrationBaseline } from '../../proctoring/calibrationStore';
+import { detectorWorkerClient, type FaceTrackerStatus } from '../../utils/detectorWorkerClient';
 import type { ExamItem } from '../../types/domain';
 
 interface PreExamChecklistModalProps {
@@ -41,9 +44,13 @@ export function PreExamChecklistModal({
   // Step 1: Rules
   const [rulesAccepted, setRulesAccepted] = useState<boolean>(false);
 
-  // Step 2: Camera
+  // Step 2: Camera & Face Calibration
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [faceTrackerStatus, setFaceTrackerStatus] = useState<FaceTrackerStatus>('starting');
+  const [calibrationState, setCalibrationState] = useState<'idle' | 'calibrating' | 'calibrated' | 'poor_lighting'>('idle');
+  const [calibrationProgress, setCalibrationProgress] = useState<number>(0);
+  const [calibrationSeed, setCalibrationSeed] = useState<number>(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
@@ -281,6 +288,74 @@ export function PreExamChecklistModal({
     }
   }, [currentStep]);
 
+  // Run ~4s face & lip calibration on Step 2 when camera is active
+  useEffect(() => {
+    if (!isOpen || currentStep !== 2 || !cameraActive) return;
+
+    let cancelled = false;
+    const acc = new CalibrationAccumulator(35);
+    const startedAt = Date.now();
+    let darkFrames = 0;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+
+    clearCalibrationBaseline();
+    setCalibrationState('calibrating');
+    setCalibrationProgress(0);
+    setFaceTrackerStatus('starting');
+
+    detectorWorkerClient.initFaceLandmarker().then((status) => {
+      if (cancelled) return;
+      setFaceTrackerStatus(status);
+      if (status === 'unavailable') {
+        setCalibrationState('idle');
+        return;
+      }
+
+      intervalId = setInterval(async () => {
+        if (cancelled) return;
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || video.videoWidth <= 0) return;
+
+        const res = await detectorWorkerClient.analyzeFace(video);
+        if (cancelled || !res) return;
+
+        if (res.averageLuminance < 20) {
+          darkFrames += 1;
+          if (darkFrames >= 12) {
+            if (intervalId) clearInterval(intervalId);
+            setCalibrationState('poor_lighting');
+            return;
+          }
+        } else {
+          darkFrames = 0;
+        }
+
+        if (res.faceCount > 0 && res.pose && res.lip && !res.isBlurryOrDark) {
+          acc.addSample(res.pose, res.lip, res.faceSize);
+        }
+
+        const elapsed = Date.now() - startedAt;
+        const pct = Math.min(100, Math.round(Math.min(acc.progress, elapsed / 3800) * 100));
+        setCalibrationProgress(pct);
+
+        if (acc.isReady() && elapsed >= 3500) {
+          const baseline = acc.finalize(Date.now());
+          if (baseline) {
+            saveCalibrationBaseline(baseline);
+            setCalibrationProgress(100);
+            setCalibrationState('calibrated');
+            if (intervalId) clearInterval(intervalId);
+          }
+        }
+      }, 45);
+    });
+
+    return () => {
+      cancelled = true;
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [isOpen, currentStep, cameraActive, calibrationSeed]);
+
   // Clean up camera only if modal closes WITHOUT completing exam handoff
   const completingRef = useRef<boolean>(false);
 
@@ -332,16 +407,17 @@ export function PreExamChecklistModal({
 
   const consentText = isRecordVideo
     ? isRecordAudio
-      ? `Your camera feed and audio are recorded during the exam and stored for review by authorized staff until ${retentionDate}.`
-      : `Your camera feed is recorded during the exam and stored for review by authorized staff until ${retentionDate}. Audio stays on device and is not recorded.`
-    : 'Your camera is monitored for faces and phones. Your microphone is analyzed on your device for speech. Audio is never recorded or uploaded.';
+      ? `Your camera feed and audio are recorded during the exam and stored for review by authorized staff until ${retentionDate}. Head-pose and lip-movement checks run on your device.`
+      : `Your camera feed is recorded during the exam and stored for review by authorized staff until ${retentionDate}. Head-pose, lip-movement, and speech checks run on your device; audio is never recorded or uploaded.`
+    : 'Your camera is monitored on your device for faces, head pose, lip movement, and phones. Your microphone is analyzed on your device for speech. Audio is never recorded or uploaded.';
 
   const checkboxConsentText = isRecordVideo
     ? `Your camera feed is recorded during the exam and stored for review by authorized staff until ${retentionDate}. I accept recording and continuous biometric proctoring.`
     : 'I acknowledge that all actions are recorded in an immutable audit ledger, penalties are automatically deducted, and falling below the threshold terminates my exam immediately.';
 
+  const calibrationOk = faceTrackerStatus !== 'active' || calibrationState === 'calibrated';
   const allStepsValid =
-    rulesAccepted && cameraActive && (fullscreenActive || fullscreenAttempted) && systemChecks.network;
+    rulesAccepted && cameraActive && calibrationOk && (fullscreenActive || fullscreenAttempted) && systemChecks.network;
 
   return (
     <Modal
@@ -428,8 +504,12 @@ export function PreExamChecklistModal({
             {currentStep < 4 ? (
               <button
                 type="button"
+                disabled={
+                  (currentStep === 1 && !rulesAccepted) ||
+                  (currentStep === 2 && (!cameraActive || !calibrationOk))
+                }
                 onClick={() => setCurrentStep((c) => (c + 1) as StepKey)}
-                className="py-2 px-4 rounded-xl text-xs font-semibold text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                className="py-2 px-4 rounded-xl text-xs font-semibold text-accent-foreground bg-gradient-to-r from-accent-from via-accent-via to-accent-to hover:opacity-95 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>Continue</span>
                 <ArrowRight className="w-4 h-4" />
@@ -493,6 +573,26 @@ export function PreExamChecklistModal({
                     <div>• Copy, paste, or right-click: -10 Trust Points</div>
                     <div>• DevTools console inspection: -50 Trust Points</div>
                     <div>• No face or secondary face detected: -20 to -35 Trust Points</div>
+                  </div>
+                  <div className="pt-2 border-t border-border text-[11px] space-y-1 text-foreground">
+                    <div>
+                      <strong>On-Device Monitoring:</strong> Face movement (head direction and lip movement) and microphone audio are analyzed on your device. No video is sent for detection.
+                    </div>
+                    <div>
+                      <strong>Storage & Visibility:</strong> Only violation events and evidence snapshots are stored and visible to authorized proctors and administrators.
+                    </div>
+                    <div className="text-amber-400 font-semibold" data-testid="consent-warning-budget">
+                      {exam.accommodation_mode === 'ADVISORY_ONLY'
+                        ? 'Accommodation active: Advisory-only behavior monitoring (no warnings or termination from behavior events).'
+                        : exam.strict_behavior_enabled === false || exam.strict_behavior_enabled === 0
+                          ? 'Strict behavior warning limit is disabled for this exam.'
+                          : (() => {
+                              const n =
+                                exam.behavior_warning_budget ??
+                                Math.max(1, Math.floor((exam.question_count ?? 5) / 5));
+                              return `Warning Rule: You will receive ${n} ${n === 1 ? 'warning' : 'warnings'}; the next violation ends your exam.`;
+                            })()}
+                    </div>
                   </div>
                 </div>
 
@@ -563,13 +663,54 @@ export function PreExamChecklistModal({
                     </div>
                   )}
 
-                  {/* Face detection target guide */}
                   {cameraActive && (
-                    <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                    <div className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/85 border border-border text-[10px] font-mono text-foreground backdrop-blur-md" data-testid="face-tracking-status">
+                      <LiveDot
+                        color={faceTrackerStatus === 'active' ? 'emerald' : faceTrackerStatus === 'unavailable' ? 'rose' : 'amber'}
+                        size="sm"
+                        pulse={faceTrackerStatus === 'starting'}
+                      />
+                      <span>
+                        Face tracking:{' '}
+                        {faceTrackerStatus === 'active'
+                          ? 'Active'
+                          : faceTrackerStatus === 'unavailable'
+                            ? 'Unavailable'
+                            : 'Starting'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Face detection & calibration target guide */}
+                  {cameraActive && (
+                    <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center gap-2">
                       <div className="w-44 h-56 rounded-3xl border-2 border-dashed border-brand/50" />
+                      {faceTrackerStatus === 'active' && calibrationState === 'calibrating' && (
+                        <div className="px-3 py-1.5 rounded-xl bg-background/85 border border-brand/40 text-xs font-medium text-foreground backdrop-blur-md">
+                          Look at the screen and stay still ({calibrationProgress}%)
+                        </div>
+                      )}
+                      {faceTrackerStatus === 'active' && calibrationState === 'calibrated' && (
+                        <div className="px-3 py-1 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-semibold text-emerald-400 backdrop-blur-md">
+                          Calibration complete
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
+
+                {cameraActive && faceTrackerStatus === 'active' && calibrationState === 'poor_lighting' && (
+                  <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-3 text-xs text-amber-300">
+                    <span>Lighting is too poor for face calibration. Move to a brighter area and retry.</span>
+                    <button
+                      type="button"
+                      onClick={() => setCalibrationSeed((s) => s + 1)}
+                      className="shrink-0 py-1.5 px-3 rounded-lg bg-amber-500/20 border border-amber-500/40 font-semibold hover:bg-amber-500/30 cursor-pointer"
+                    >
+                      Retry Calibration
+                    </button>
+                  </div>
+                )}
 
                 {/* Privacy & Hardware Transparency Note */}
                 <div className="p-3 rounded-2xl border border-border bg-surface-elevated/60 text-xs font-mono space-y-1 text-muted-foreground">

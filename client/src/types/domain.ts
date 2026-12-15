@@ -13,7 +13,12 @@ export type ViolationCode =
   | 'MULTIPLE_FACES'
   | 'DEVTOOLS_OPEN'
   | 'PHONE_DETECTED'
-  | 'VOICE_DETECTED';
+  | 'VOICE_DETECTED'
+  | 'HEAD_TURN_LEFT'
+  | 'HEAD_TURN_RIGHT'
+  | 'HEAD_LOOK_UP'
+  | 'HEAD_LOOK_DOWN'
+  | 'LIP_MOVEMENT';
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -43,6 +48,14 @@ export interface ExamItem {
   shuffle_options?: boolean | number;
   record_video?: boolean | number;
   record_audio?: boolean | number;
+  strict_behavior_enabled?: boolean | number;
+  strictness_preset?: 'STANDARD' | 'STRICT' | 'VERY_STRICT' | 'CUSTOM';
+  behavior_warning_budget?: number | null;
+  behavior_thresholds_json?: unknown;
+  lip_movement_mode?: 'LIP_ONLY' | 'LIP_AND_AUDIO';
+  live_guidance_enabled?: boolean | number;
+  accommodation_mode?: 'NONE' | 'STANDARD' | 'ADVISORY_ONLY';
+  accommodation_reason?: string | null;
   unique_permutations?: number;
   start_window: string;
   end_window: string;
@@ -96,6 +109,23 @@ export interface ExamSession {
   extension_request?: TimeExtensionRequest | null;
   pending_warning_log_id?: number | null;
   warning_count?: number;
+  max_behavior_warnings?: number | null;
+  behavior_warning_count?: number;
+  termination_reason?: string | null;
+  accommodation_mode?: 'NONE' | 'STANDARD' | 'ADVISORY_ONLY';
+  accommodation_reason?: string | null;
+  strict_behavior_enabled?: boolean | number;
+  strictness_preset?: 'STANDARD' | 'STRICT' | 'VERY_STRICT' | 'CUSTOM';
+  behavior_thresholds?: {
+    yawDeg: number;
+    pitchUpDeg: number;
+    pitchDownDeg: number;
+    lipApertureDelta: number;
+    jawOpenDelta: number;
+    consecutiveFrames: number;
+  };
+  lip_movement_mode?: 'LIP_ONLY' | 'LIP_AND_AUDIO';
+  live_guidance_enabled?: boolean | number;
   last_warning_ack_at?: string | null;
   paper_code?: string;
   question_order?: number[];
@@ -236,6 +266,9 @@ export interface ProctorLiveMonitorRow {
   extension_request_status?: ExtensionRequestStatus | null;
   requested_extension_minutes?: number | null;
   warning_count?: number;
+  max_behavior_warnings?: number | null;
+  behavior_warning_count?: number;
+  termination_reason?: string | null;
   pending_warning_log_id?: number | null;
   last_warning_ack_at?: string | null;
   paper_code?: string;
@@ -339,7 +372,7 @@ export interface RecordingNoteItem {
 export interface ReviewTimelineEvent {
   id: string;
   logId?: number;
-  type: 'VIOLATION' | 'WARNING';
+  type: 'VIOLATION' | 'WARNING' | 'TERMINATION';
   code: string;
   label: string;
   penalty: number;
@@ -348,6 +381,8 @@ export interface ReviewTimelineEvent {
   severity?: string;
   status?: string;
   snapshotUrl?: string | null;
+  snapshotStatus?: string | null;
+  evidenceMeta?: Record<string, unknown> | null;
   reviewedBy?: number | null;
   reviewerName?: string | null;
   reviewedAt?: string | null;
@@ -482,6 +517,7 @@ export interface ScorecardData {
     startedAt: string;
     endedAt: string | null;
     status: SessionStatus;
+    terminationReason?: string | null;
     durationUsedMinutes: number;
     extraMinutesGranted: number;
   };
@@ -501,6 +537,11 @@ export interface ScorecardData {
     finalTrustScore: number;
     minRequiredScore: number;
     integrityStatus: IntegrityStatus;
+    maxBehaviorWarnings?: number | null;
+    behaviorWarningCount?: number;
+    terminationReason?: string | null;
+    accommodationMode?: 'NONE' | 'STANDARD' | 'ADVISORY_ONLY';
+    accommodationReason?: string | null;
   };
   questions: ScorecardQuestionItem[];
   timeline: ReviewTimelineEvent[];

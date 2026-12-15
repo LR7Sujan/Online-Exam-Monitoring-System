@@ -576,8 +576,17 @@ proctorRouter.patch(
       const reviewStatus = (body.status ?? body.reviewStatus)!;
       const reviewNotes = body.note ?? body.reviewNotes ?? null;
 
-      const existing = await queryRows<RowDataPacket[]>(
-        'SELECT id, session_id FROM Proctoring_Logs WHERE id = ? LIMIT 1',
+      const existing = await queryRows<(RowDataPacket & {
+        id: number;
+        session_id: number;
+        proctor_review_status: string;
+        counts_toward_warning_limit: number | boolean;
+      })[]>(
+        `SELECT pl.id, pl.session_id, pl.proctor_review_status, vt.counts_toward_warning_limit
+           FROM Proctoring_Logs pl
+           JOIN Violation_Types vt ON vt.id = pl.violation_type_id
+          WHERE pl.id = ?
+          LIMIT 1`,
         [logId]
       );
       if (!existing[0]) {
@@ -585,6 +594,8 @@ proctorRouter.patch(
       }
 
       const sessionId = Number(existing[0].session_id);
+      const previousStatus = String(existing[0].proctor_review_status);
+      const countsTowardLimit = Boolean(existing[0].counts_toward_warning_limit);
 
       await executeSql(
         `UPDATE Proctoring_Logs
@@ -596,10 +607,39 @@ proctorRouter.patch(
         [reviewStatus, req.user!.sub, reviewNotes ?? null, logId]
       );
 
+      // Restore behavior warning count when a counting violation is newly dismissed
+      if (reviewStatus === 'DISMISSED' && previousStatus !== 'DISMISSED' && countsTowardLimit) {
+        await executeSql(
+          `UPDATE Exam_Sessions
+              SET behavior_warning_count = GREATEST(0, behavior_warning_count - 1)
+            WHERE id = ?`,
+          [sessionId]
+        );
+      } else if (reviewStatus !== 'DISMISSED' && previousStatus === 'DISMISSED' && countsTowardLimit) {
+        await executeSql(
+          `UPDATE Exam_Sessions
+              SET behavior_warning_count = behavior_warning_count + 1
+            WHERE id = ?`,
+          [sessionId]
+        );
+      }
+
       const updated = await queryRows<RowDataPacket[]>(
         'SELECT * FROM vw_ViolationAuditReport WHERE log_id = ? LIMIT 1',
         [logId]
       );
+      const sessBudgetRows = await queryRows<(RowDataPacket & {
+        behavior_warning_count: number;
+        max_behavior_warnings: number | null;
+      })[]>(
+        'SELECT behavior_warning_count, max_behavior_warnings FROM Exam_Sessions WHERE id = ? LIMIT 1',
+        [sessionId]
+      );
+      const behaviorWarningCount = Number(sessBudgetRows[0]?.behavior_warning_count ?? 0);
+      const maxBehaviorWarnings =
+        sessBudgetRows[0]?.max_behavior_warnings !== null && sessBudgetRows[0]?.max_behavior_warnings !== undefined
+          ? Number(sessBudgetRows[0].max_behavior_warnings)
+          : null;
 
       const row = updated[0];
       if (row) {
@@ -614,6 +654,10 @@ proctorRouter.patch(
           trust_score: trust,
           sessionStatus: row.session_status,
           status: row.session_status,
+          behavior_warning_count: behaviorWarningCount,
+          behaviorWarningCount,
+          max_behavior_warnings: maxBehaviorWarnings,
+          maxBehaviorWarnings,
         };
         emitSessionUpdate(studentId, sessionId, revPayload, {
           sessionId,

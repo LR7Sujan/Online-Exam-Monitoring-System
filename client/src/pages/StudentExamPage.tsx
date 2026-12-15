@@ -22,6 +22,7 @@ import { LiveDot, Skeleton, ErrorState, useBoundedLoading } from '../components/
 import { Modal } from '../components/ui/Modal';
 import { useProctoring, type ViolationReportResponse } from '../hooks/useProctoring';
 import { useFaceDetection } from '../hooks/useFaceDetection';
+import { useHeadAndLipDetection } from '../hooks/useHeadAndLipDetection';
 import { usePhoneDetection } from '../hooks/usePhoneDetection';
 import { useVoiceDetection } from '../hooks/useVoiceDetection';
 import { useExamRecorder } from '../hooks/useExamRecorder';
@@ -407,11 +408,51 @@ export function StudentExamPage() {
   });
 
   // 8. Client-Side Voice Detection Hook (Web Audio API, 4s speech in 6s window -> VOICE_DETECTED)
-  const { micOk, micHealth } = useVoiceDetection({
+  const { micOk, micHealth, isSpeaking } = useVoiceDetection({
     stream,
     videoRef,
     enabled: sessionStatus === 'IN_PROGRESS',
     isPaused: isDetectionPaused,
+    onViolation: (code, meta, snapshot) => {
+      reportViolation(code, meta, snapshot);
+    },
+  });
+
+  // 8b. Client-Side Head Pose & Lip Movement Detection Hook (Web Worker FaceLandmarker, 25-30 fps)
+  const [showHeadLipDevOverlay, setShowHeadLipDevOverlay] = useState(false);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setShowHeadLipDevOverlay((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const sessionMeta = metaQuery.data?.session;
+  const strictBehaviorEnabled =
+    sessionMeta?.strict_behavior_enabled !== false && sessionMeta?.strict_behavior_enabled !== 0;
+  const liveGuidanceEnabled =
+    sessionMeta?.live_guidance_enabled !== false && sessionMeta?.live_guidance_enabled !== 0;
+
+  const { telemetry: headLipTelemetry } = useHeadAndLipDetection({
+    videoRef,
+    enabled: sessionStatus === 'IN_PROGRESS' && cameraActive && !cameraDenied && strictBehaviorEnabled,
+    isPaused: isDetectionPaused,
+    isSpeaking,
+    requireAudioForLip: sessionMeta?.lip_movement_mode === 'LIP_AND_AUDIO',
+    thresholds: sessionMeta?.behavior_thresholds,
+    onUnavailable: () => {
+      const sock = getSocket(token);
+      sock?.emit('sensor:dropped', {
+        sessionId: numericSessionId,
+        device: 'face',
+        timestamp: new Date().toISOString(),
+      });
+    },
     onViolation: (code, meta, snapshot) => {
       reportViolation(code, meta, snapshot);
     },
@@ -1504,6 +1545,31 @@ export function StudentExamPage() {
         onClose={() => setIsWarningHistoryOpen(false)}
         sessionId={numericSessionId}
       />
+
+      {/* Subtle Live Face Guidance Indicator (no warnings added) */}
+      {liveGuidanceEnabled && headLipTelemetry.status === 'active' && headLipTelemetry.approachingLimit && !activeWarning && (
+        <div
+          data-testid="face-guidance-indicator"
+          className="fixed bottom-4 left-4 z-40 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 font-mono text-xs font-semibold text-amber-400 shadow-md backdrop-blur-md"
+        >
+          Look toward the screen to avoid a head-pose warning
+        </div>
+      )}
+
+      {/* Dev-only Head Pose & Lip Telemetry Overlay (Ctrl+Shift+D) */}
+      {import.meta.env.DEV && showHeadLipDevOverlay && (
+        <div
+          data-testid="head-lip-dev-overlay"
+          className="fixed bottom-4 right-4 z-50 rounded-xl border border-border bg-background/90 p-3 font-mono text-[11px] text-foreground shadow-lg backdrop-blur-md space-y-0.5"
+        >
+          <div className="font-bold text-brand">FaceLandmarker Telemetry ({headLipTelemetry.status})</div>
+          <div>State: {headLipTelemetry.state} | Faces: {headLipTelemetry.faceCount}</div>
+          <div>Yaw: {headLipTelemetry.yaw}° (Δ {headLipTelemetry.deltaYaw}°)</div>
+          <div>Pitch: {headLipTelemetry.pitch}° (Δ {headLipTelemetry.deltaPitch}°)</div>
+          <div>Lip Δ: {headLipTelemetry.mouthOpenness} | Osc: {headLipTelemetry.oscillationCount}</div>
+          <div>FPS: {headLipTelemetry.fps} | Worker: {headLipTelemetry.inferenceMs} ms</div>
+        </div>
+      )}
 
       {/* Time Extension Modal */}
       <TimeExtensionModal

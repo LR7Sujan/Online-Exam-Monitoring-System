@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { violationReporter, type SnapshotStatus } from '../proctoring/violationReporter';
+import { mediaSession } from '../proctoring/mediaSession';
 import { captureWebcamSnapshotAsync } from '../utils/faceDetector';
 import { api } from '../lib/api';
 import type { SessionStatus, ViolationCode } from '../types/domain';
@@ -23,6 +24,13 @@ export interface ViolationReportResponse {
   debounced?: boolean;
   ignored?: boolean;
   reason?: string;
+  maxBehaviorWarnings?: number | null;
+  max_behavior_warnings?: number | null;
+  behaviorWarningCount?: number;
+  behavior_warning_count?: number;
+  terminationReason?: string | null;
+  termination_reason?: string | null;
+  warningText?: string | null;
   snapshotUrl?: string | null;
   snapshot_url?: string | null;
   snapshotStatus?: SnapshotStatus | null;
@@ -257,6 +265,10 @@ export function useProctoring({
           status: normalizedStatus,
           isPending: false,
           isTerminated: normalizedStatus === 'TERMINATED_CHEATING' || res.isTerminated,
+          maxBehaviorWarnings: res.maxBehaviorWarnings ?? res.max_behavior_warnings ?? null,
+          behaviorWarningCount: res.behaviorWarningCount ?? res.behavior_warning_count,
+          terminationReason: res.terminationReason ?? res.termination_reason ?? null,
+          warningText: res.warningText ?? null,
           snapshotUrl: res.snapshotUrl ?? null,
           snapshot_url: res.snapshot_url ?? null,
         };
@@ -268,6 +280,7 @@ export function useProctoring({
 
         if (normalizedRes.isTerminated) {
           isTerminatedRef.current = true;
+          mediaSession.stopAll();
           onTerminated?.(normalizedRes);
         }
 
@@ -357,7 +370,7 @@ export function useProctoring({
         const res = await api.post<{ graceSeconds?: number }>(
           `/sessions/${sessionId}/warnings/${warningId}/ack`
         );
-        if (res?.graceSeconds) {
+        if (typeof res?.graceSeconds === 'number') {
           graceSeconds = res.graceSeconds;
         }
       } catch (err) {
@@ -511,6 +524,17 @@ export function useProctoring({
         return;
       }
 
+      if (e.altKey && e.key === 'Tab') {
+        if (!violationReporter.isDuplicateIncident('TAB_SWITCH', 1000)) {
+          const cap = captureImmediateSnapshot('TAB_SWITCH');
+          reportViolation('TAB_SWITCH', { trigger: 'alt_tab_keydown' }, cap.snapshot, {
+            hadCamera: cap.hadCamera,
+            snapshotStatus: cap.snapshotStatus,
+          });
+        }
+        return;
+      }
+
       const isClipboardShortcut =
         (mod && (keyLower === 'c' || keyLower === 'x' || keyLower === 'v' || keyLower === 'a')) ||
         (e.ctrlKey && e.key === 'Insert') ||
@@ -546,7 +570,7 @@ export function useProctoring({
           snapshotStatus: cap.snapshotStatus,
         });
       }
-    }, 2000);
+    }, 500);
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     document.addEventListener('visibilitychange', handleVisibilityChange);

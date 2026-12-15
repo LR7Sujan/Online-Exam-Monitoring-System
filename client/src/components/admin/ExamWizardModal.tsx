@@ -26,6 +26,11 @@ import { useToast } from '../ui/useToast';
 import { api } from '../../lib/api';
 import type { AnswerOption, ExamItem } from '../../types/domain';
 import {
+  StrictProctoringSettingsPanel,
+  STRICTNESS_PRESET_VALUES,
+  type StrictProctoringSettingsValue,
+} from './StrictProctoringSettingsPanel';
+import {
   CSV_TEMPLATE_CONTENT,
   parseCsvString,
   stagingReducer,
@@ -88,6 +93,14 @@ export function ExamWizardModal({
   const [shuffleOptions, setShuffleOptions] = useState(editingExam?.shuffle_options !== undefined ? Boolean(editingExam.shuffle_options) : true);
   const [recordVideo, setRecordVideo] = useState(editingExam?.record_video !== undefined ? Boolean(editingExam.record_video) : true);
   const [recordAudio, setRecordAudio] = useState(editingExam?.record_audio !== undefined ? Boolean(editingExam.record_audio) : false);
+  const [strictProctoring, setStrictProctoring] = useState<StrictProctoringSettingsValue>({
+    strictBehaviorEnabled: editingExam?.strict_behavior_enabled !== undefined ? Boolean(editingExam.strict_behavior_enabled) : true,
+    strictnessPreset: editingExam?.strictness_preset ?? 'STRICT',
+    behaviorWarningBudget: editingExam?.behavior_warning_budget ?? null,
+    behaviorThresholds: { ...STRICTNESS_PRESET_VALUES.STRICT },
+    lipMovementMode: editingExam?.lip_movement_mode ?? 'LIP_ONLY',
+    liveGuidanceEnabled: editingExam?.live_guidance_enabled !== undefined ? Boolean(editingExam.live_guidance_enabled) : true,
+  });
 
   // Step 3: Questions (single source of truth)
   const [questions, dispatchQuestions] = useReducer(stagingReducer, []);
@@ -363,6 +376,12 @@ export function ExamWizardModal({
         shuffleOptions,
         recordVideo,
         recordAudio,
+        strictBehaviorEnabled: strictProctoring.strictBehaviorEnabled,
+        strictnessPreset: strictProctoring.strictnessPreset,
+        behaviorWarningBudget: strictProctoring.behaviorWarningBudget,
+        behaviorThresholds: strictProctoring.behaviorThresholds,
+        lipMovementMode: strictProctoring.lipMovementMode,
+        liveGuidanceEnabled: strictProctoring.liveGuidanceEnabled,
         startWindow: startWindow ? new Date(startWindow).toISOString() : undefined,
         endWindow: endWindow ? new Date(endWindow).toISOString() : undefined,
         isPublished,
@@ -1341,6 +1360,12 @@ export function ExamWizardModal({
                     </div>
                   </label>
                 </div>
+
+                <StrictProctoringSettingsPanel
+                  value={strictProctoring}
+                  questionCount={questions.length || 1}
+                  onChange={setStrictProctoring}
+                />
               </div>
             </motion.div>
           )}
