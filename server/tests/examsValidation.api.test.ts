@@ -320,4 +320,233 @@ describe('Exams Validation & Publish Rules API Tests', () => {
     expect(res.body.success).toBe(false);
     expect(res.body.error.details?.fieldErrors).toBeDefined();
   });
+
+  it('12. POST /api/exams with 3 questions persists all 3, returns question_count: 3, and cleans up', async () => {
+    const startWin = new Date(Date.now() + 60000).toISOString();
+    const endWin = new Date(Date.now() + 7200000).toISOString();
+    const res = await request(app)
+      .post('/api/exams')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: `Phase6 Three Questions ${Date.now()}`,
+        description: 'Comprehensive syllabus with over twenty characters for testing.',
+        durationMinutes: 60,
+        startWindow: startWin,
+        endWindow: endWin,
+        isPublished: true,
+        questions: [
+          {
+            questionText: 'What is the capital of Karnataka?',
+            optionA: 'Mysuru',
+            optionB: 'Bengaluru',
+            optionC: 'Mangaluru',
+            optionD: 'Hubballi',
+            correctOption: 'B',
+            marks: 1,
+            negativeMarks: 0,
+            orderIndex: 1,
+          },
+          {
+            questionText: 'Which protocol is used to load web pages?',
+            optionA: 'FTP',
+            optionB: 'SMTP',
+            optionC: 'HTTP',
+            optionD: 'SSH',
+            correctOption: 'C',
+            marks: 1,
+            orderIndex: 2,
+          },
+          {
+            questionText: 'Which numbers come next in the sequence: 2, 4, 8?',
+            optionA: '10',
+            optionB: '12',
+            optionC: '16',
+            optionD: '20',
+            correctOption: 'C',
+            orderIndex: 3,
+          },
+        ],
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.question_count).toBe(3);
+    const examId = res.body.data.id;
+
+    const getRes = await request(app)
+      .get(`/api/exams/${examId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.data.questions).toHaveLength(3);
+    expect(getRes.body.data.questions.map((q: { correct_option: string }) => q.correct_option)).toEqual([
+      'B',
+      'C',
+      'C',
+    ]);
+
+    await request(app).delete(`/api/exams/${examId}`).set('Authorization', `Bearer ${adminToken}`);
+  });
+
+  it('13. POST /api/exams rolls back exam row if inserting the second question fails', async () => {
+    const title = `Phase6 Rollback ${Date.now()}`;
+    const startWin = new Date(Date.now() + 60000).toISOString();
+    const endWin = new Date(Date.now() + 7200000).toISOString();
+    // Force a SQL error on the 2nd question (orderIndex overflow for TINYINT/INT or duplicate order/null check, or huge marks if DECIMAL)
+    // Wait: marks is DECIMAL(5,2), so marks=999.99 fits, while 1000 fits Zod max(1000) and overflows DECIMAL(5,2)!
+    const res = await request(app)
+      .post('/api/exams')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title,
+        description: 'Comprehensive syllabus with over twenty characters for rollback test.',
+        durationMinutes: 60,
+        startWindow: startWin,
+        endWindow: endWin,
+        isPublished: true,
+        questions: [
+          {
+            questionText: 'Valid Q1',
+            optionA: 'A1',
+            optionB: 'B1',
+            correctOption: 'A',
+            marks: 1,
+          },
+          {
+            questionText: 'Failing Q2 (orderIndex overflows MySQL INT)',
+            optionA: 'A2',
+            optionB: 'B2',
+            correctOption: 'B',
+            marks: 1,
+            orderIndex: 9999999999,
+          },
+        ],
+      });
+
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    const [examRows] = await pool.query<Array<{ id: number }>>(
+      'SELECT id FROM Exams WHERE title = ?',
+      [title]
+    );
+    expect(examRows).toHaveLength(0);
+  });
+
+  it('14. POST /api/exams rejects invalid answer letter with 400 and field error', async () => {
+    const res = await request(app)
+      .post('/api/exams')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: `Invalid Answer ${Date.now()}`,
+        description: 'Comprehensive syllabus with over twenty characters.',
+        durationMinutes: 60,
+        startWindow: new Date(Date.now() + 60000).toISOString(),
+        endWindow: new Date(Date.now() + 7200000).toISOString(),
+        isPublished: true,
+        questions: [
+          {
+            questionText: 'Q1',
+            optionA: 'A1',
+            optionB: 'B1',
+            correctOption: 'Z',
+            marks: 1,
+          },
+        ],
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+  });
+
+  it('15. POST /api/exams with same Idempotency-Key creates only one exam', async () => {
+    const title = `Phase6 Idempotent ${Date.now()}`;
+    const idemKey = `idem-${Date.now()}`;
+    const payload = {
+      title,
+      description: 'Comprehensive syllabus with over twenty characters for idempotency.',
+      durationMinutes: 60,
+      startWindow: new Date(Date.now() + 60000).toISOString(),
+      endWindow: new Date(Date.now() + 7200000).toISOString(),
+      isPublished: true,
+      questions: [
+        {
+          questionText: 'Idempotent Q1',
+          optionA: 'OptA',
+          optionB: 'OptB',
+          correctOption: 'A',
+          marks: 1,
+        },
+      ],
+    };
+
+    const [res1, res2] = await Promise.all([
+      request(app)
+        .post('/api/exams')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('Idempotency-Key', idemKey)
+        .send(payload),
+      request(app)
+        .post('/api/exams')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('Idempotency-Key', idemKey)
+        .send(payload),
+    ]);
+
+    expect(res1.status).toBe(201);
+    expect(res2.status).toBe(201);
+    expect(res1.body.data.id).toBe(res2.body.data.id);
+
+    const [examRows] = await pool.query<Array<{ id: number }>>(
+      'SELECT id FROM Exams WHERE title = ?',
+      [title]
+    );
+    expect(examRows).toHaveLength(1);
+    await request(app)
+      .delete(`/api/exams/${res1.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+  });
+
+  it('16. PATCH /api/exams/:id replaces draft questions (add/edit/remove) and blocks published exam question edits with 409', async () => {
+    const draftRes = await request(app)
+      .post('/api/exams')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: `Draft Sync ${Date.now()}`,
+        description: 'Comprehensive syllabus with over twenty characters for draft sync.',
+        isPublished: false,
+        questions: [
+          { questionText: 'Q1', optionA: 'A1', optionB: 'B1', correctOption: 'A', marks: 1 },
+          { questionText: 'Q2', optionA: 'A2', optionB: 'B2', correctOption: 'B', marks: 1 },
+        ],
+      });
+    expect(draftRes.status).toBe(201);
+    const examId = draftRes.body.data.id;
+
+    // Replace with 1 edited question (removed Q2)
+    const patchRes = await request(app)
+      .patch(`/api/exams/${examId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        questions: [
+          { questionText: 'Q1 Edited', optionA: 'A1', optionB: 'B1', correctOption: 'B', marks: 2 },
+        ],
+      });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.question_count).toBe(1);
+
+    // Publish it, then verify question edit returns 409
+    const pubRes = await request(app)
+      .patch(`/api/exams/${examId}/publish`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(pubRes.status).toBe(200);
+
+    const blockedRes = await request(app)
+      .patch(`/api/exams/${examId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        questions: [
+          { questionText: 'Blocked', optionA: 'A', optionB: 'B', correctOption: 'A', marks: 1 },
+        ],
+      });
+    expect(blockedRes.status).toBe(409);
+
+    await request(app).delete(`/api/exams/${examId}`).set('Authorization', `Bearer ${adminToken}`);
+  });
 });

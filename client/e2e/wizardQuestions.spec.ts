@@ -12,9 +12,11 @@ async function loginAsAdminAndOpenExamManager(page: Page) {
   const examCatalogTab = page.getByText(/Exam Catalog/i).first();
   await expect(examCatalogTab).toBeVisible({ timeout: 15000 });
   await examCatalogTab.click();
-  await expect(
-    page.getByRole('button', { name: /Architect New Examination/i }).first()
-  ).toBeVisible({ timeout: 10000 });
+  const architectBtn = page.getByRole('button', { name: /Architect New Examination/i }).first();
+  if (!(await architectBtn.isVisible().catch(() => false))) {
+    await examCatalogTab.click();
+  }
+  await expect(architectBtn).toBeVisible({ timeout: 15000 });
 }
 
 async function fillStep1And2(page: Page, title: string) {
@@ -106,13 +108,11 @@ test.describe('Exam Wizard Question Staging & CSV Import', () => {
 
     await page.click('button:has-text("Bulk CSV Import")');
     await page.click('button:has-text("Insert Example CSV")');
-    await page.click('button:has-text("Preview & Validate CSV")');
 
-    await expect(page.locator('text=2 valid, 0 invalid, 0 duplicates found')).toBeVisible();
-    await page.click('button:has-text("Import 2 Valid Rows")');
-
-    await expect(page.locator('text=Curated Questions (2 Staged)')).toBeVisible();
-    await expect(page.locator('text=2 questions staged').first()).toBeVisible();
+    await expect(page.locator('text=3 valid, 0 invalid, 0 duplicates — automatically staged')).toBeVisible();
+    await expect(page.locator('text=Curated Questions (3 Staged)')).toBeVisible();
+    await expect(page.locator('text=3 questions staged').first()).toBeVisible();
+    await page.click('button:has-text("Done")');
 
     // Dark screenshot with staged questions
     await page.screenshot({ path: path.join(screenshotsDir, 'wizard-staged-dark.png') });
@@ -162,32 +162,40 @@ test.describe('Exam Wizard Question Staging & CSV Import', () => {
     ].join('\r\n');
 
     await page.fill('textarea', mixedCsv);
-    await page.click('button:has-text("Preview & Validate CSV")');
 
-    await expect(page.locator('text=/1 valid, 2 invalid, 1 duplicate/i')).toBeVisible();
+    await expect(page.locator('text=/1 valid, 2 invalid, 1 duplicate/i')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('text=Duplicate question')).toBeVisible();
     await expect(page.locator('text=Option A and Option B are required')).toBeVisible();
     await expect(page.locator('text=Marks must be a positive integer')).toBeVisible();
-
-    await page.click('button:has-text("Import 1 Valid Row")');
     await expect(page.locator('text=Curated Questions (1 Staged)')).toBeVisible();
-    await expect(page.locator('text=1 question staged').first()).toBeVisible();
   });
 
-  test('4. Closing preview without importing stages nothing and informs user', async ({ page }) => {
+  test('4. Clearing CSV textarea asks confirmation before removing CSV-staged rows and preserves manual rows', async ({
+    page,
+  }) => {
     await page.click('button:has-text("Architect New Examination")');
-    await fillStep1And2(page, `Close Preview E2E ${Date.now()}`);
+    await fillStep1And2(page, `Clear Confirm E2E ${Date.now()}`);
 
+    // Add 1 manual question first
+    await page.fill('#exam-wizard-new-qtext', 'Manual question that must survive?');
+    await page.fill('input[placeholder="Option A *"]', 'Yes');
+    await page.fill('input[placeholder="Option B *"]', 'No');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.locator('text=Curated Questions (1 Staged)')).toBeVisible();
+
+    // Auto-stage 3 CSV questions
     await page.click('button:has-text("Bulk CSV Import")');
     await page.click('button:has-text("Insert Example CSV")');
-    await page.click('button:has-text("Preview & Validate CSV")');
-    await expect(page.locator('text=2 valid, 0 invalid, 0 duplicates found')).toBeVisible();
+    await expect(page.locator('text=Curated Questions (4 Staged)')).toBeVisible();
 
-    await page.click('button:has-text("Back to Manual Form")');
-    await expect(page.locator('text=Curated Questions (0 Staged)')).toBeVisible();
-    await expect(
-      page.locator('text=Preview closed without importing — nothing was staged.').first()
-    ).toBeVisible();
+    // Clear textarea -> confirmation prompt appears
+    await page.fill('textarea', '');
+    await expect(page.locator('text=Remove 3 CSV-staged questions?')).toBeVisible({ timeout: 5000 });
+    await page.click('button:has-text("Remove CSV Questions")');
+
+    // Manual question survived!
+    await expect(page.locator('text=Curated Questions (1 Staged)')).toBeVisible();
+    await expect(page.locator('text=Manual question that must survive?')).toBeVisible();
   });
 
   test('5. Publishing with 0 questions shows real count and Fix buttons jump & focus', async ({
@@ -222,13 +230,12 @@ test.describe('Exam Wizard Question Staging & CSV Import', () => {
 
     await page.click('button:has-text("Bulk CSV Import")');
     await page.fill('textarea', reproCsv);
-    await page.click('button:has-text("Preview & Validate CSV")');
 
-    await expect(page.locator('text=3 valid, 0 invalid, 0 duplicates found')).toBeVisible();
-    await page.click('button:has-text("Import 3 Valid Rows")');
-
+    await expect(page.locator('text=3 valid, 0 invalid, 0 duplicates — automatically staged')).toBeVisible({
+      timeout: 5000,
+    });
     await expect(page.locator('text=Curated Questions (3 Staged)')).toBeVisible();
-    await expect(page.locator('text=3 questions staged').first()).toBeVisible();
+    await page.click('button:has-text("Done")');
     await page.screenshot({ path: path.join(screenshotsDir, 'repro-csv-staged.png') });
 
     const [createRes] = await Promise.all([
@@ -266,5 +273,218 @@ test.describe('Exam Wizard Question Staging & CSV Import', () => {
     expect(emptyRes.status()).toBe(400);
 
     await deleteExamByTitle(page, examTitle, authHeader);
+  });
+
+  test('7. Immediate Publish right after filling REPRODUCTION CSV resolves pending parse and prevents double-submit', async ({
+    page,
+  }) => {
+    const examTitle = `Immediate Publish E2E ${Date.now()}`;
+    const reproCsv = [
+      'questiontext,A,B,C,D,Answer 1',
+      'What is the capital of Karnataka?,Mysuru,Bengaluru,Mangaluru,Hubballi,B',
+      'Which protocol is used to load web pages?,FTP,SMTP,HTTP,SSH,C',
+      '"Which numbers come next in the sequence: 2, 4, 8?",10,12,16,20,C',
+    ].join('\n');
+
+    let postCount = 0;
+    page.on('request', (req) => {
+      if (req.url().includes('/api/exams') && req.method() === 'POST') {
+        postCount++;
+      }
+    });
+
+    await page.click('button:has-text("Architect New Examination")');
+    await fillStep1And2(page, examTitle);
+    await page.click('button:has-text("Bulk CSV Import")');
+    await page.fill('textarea', reproCsv);
+
+    // Immediately click Publish twice before the 300ms debounce completes
+    const publishBtn = page.locator('button:has-text("Publish & Finalize Assessment")');
+    const [createRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/exams') && r.request().method() === 'POST'),
+      publishBtn.dblclick(),
+    ]);
+
+    expect(createRes.status()).toBe(201);
+    expect(postCount).toBe(1);
+    const createdBody = await createRes.json();
+    const examId = createdBody?.data?.id ?? createdBody?.id;
+    const authHeader = createRes.request().headers()['authorization'];
+    const detailRes = await page.request.get(`http://localhost:4001/api/exams/${examId}`, {
+      headers: { Authorization: authHeader },
+    });
+    const detailBody = await detailRes.json();
+    const dbQuestions = detailBody?.data?.questions ?? detailBody?.questions ?? [];
+    expect(dbQuestions).toHaveLength(3);
+
+    await deleteExamByTitle(page, examTitle, authHeader);
+  });
+
+  test('8. Server publish failure displays field error in dialog and preserves wizard state for retry', async ({
+    page,
+  }) => {
+    const examTitle = `Server Error Retry E2E ${Date.now()}`;
+    await page.click('button:has-text("Architect New Examination")');
+    await fillStep1And2(page, examTitle);
+
+    await page.click('button:has-text("Bulk CSV Import")');
+    await page.click('button:has-text("Insert Example CSV")');
+    await expect(page.locator('text=Curated Questions (3 Staged)')).toBeVisible();
+
+    await page.route('**/api/exams', async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Validation failed',
+              details: [{ path: ['questions'], message: 'Server requires at least 1 valid question' }],
+            },
+          }),
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.click('button:has-text("Publish & Finalize Assessment")');
+    await expect(page.locator('text=Before you can publish')).toBeVisible();
+    await expect(page.locator('text=Server requires at least 1 valid question')).toBeVisible();
+
+    await page.click('button:has-text("Close")');
+    // Wizard remains open with staged questions intact
+    await expect(page.locator('text=Curated Questions (3 Staged)')).toBeVisible();
+  });
+
+  test('9. Step 3 UI feedback: status panel counts, mapping, invalid-answer row, wrong-header error, and responsive check', async ({
+    page,
+  }) => {
+    const screenshotsDir = path.resolve(import.meta.dirname, '..', '..', 'docs', 'wizard-fix');
+    await page.click('button:has-text("Architect New Examination")');
+    await fillStep1And2(page, `Step 3 Feedback E2E ${Date.now()}`);
+    await page.click('button:has-text("Bulk CSV Import")');
+
+    // 1. Wrong-header CSV -> immediate error in Step 3 with Download template link
+    await page.fill('textarea', 'foo,bar\n1,2');
+    await expect(page.locator('role=alert')).toContainText('Unrecognized CSV headers');
+    await expect(page.locator('role=alert >> button:has-text("Download template")')).toBeVisible();
+
+    // 2. Empty textarea -> alert clears, 0 staged
+    await page.fill('textarea', '');
+    await expect(page.locator('text=Curated Questions (0 Staged)')).toBeVisible({ timeout: 5000 });
+
+    // 3. Invalid-answer CSV -> row reason shown immediately without clicking Publish
+    await page.fill(
+      'textarea',
+      'questiontext,A,B,C,D,Answer 1\nCapital?,Mysuru,Bengaluru,Mangaluru,Hubballi,Z'
+    );
+    await expect(page.locator('text=/Row 2: Invalid correct option "Z"/i')).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(page.locator('text=Curated Questions (0 Staged)')).toBeVisible();
+
+    // 4. Reproduction CSV -> live status panel, detected mapping, highlighted answer cells
+    await page.click('button:has-text("Insert Example CSV")');
+    await expect(page.locator('text=questiontext → Question')).toBeVisible();
+    await expect(page.locator('text=Answer 1 → Answer')).toBeVisible();
+    await expect(page.locator('text=Staged 3 questions automatically')).toBeVisible();
+    await expect(page.locator('table >> text=B · Bengaluru')).toBeVisible();
+    await expect(page.locator('table >> text=C · HTTP')).toBeVisible();
+    await expect(page.locator('table >> text=C · 16')).toBeVisible();
+    await page.screenshot({ path: path.join(screenshotsDir, 'step3-status-panel-1440.png') });
+
+    // 5. Mobile 390px responsiveness check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(screenshotsDir, 'step3-status-panel-390.png') });
+  });
+
+  test('10. Phase 5 State Preservation Matrix: step jumps, settings edits, mode switches, theme/viewport, duplicate upload, and discard cancel/confirm', async ({
+    page,
+  }) => {
+    await page.click('button:has-text("Architect New Examination")');
+    await fillStep1And2(page, `Matrix Exam ${Date.now()}`);
+
+    // Stage 3 via CSV + 1 manual = 4 Staged
+    await page.click('button:has-text("Bulk CSV Import")');
+    await page.click('button:has-text("Insert Example CSV")');
+    await expect(page.locator('text=Curated Questions (3 Staged)')).toBeVisible();
+    await page.click('button:has-text("Done")');
+
+    await page.fill('#exam-wizard-new-qtext', 'Matrix manual question?');
+    await page.fill('input[placeholder="Option A *"]', 'True');
+    await page.fill('input[placeholder="Option B *"]', 'False');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.locator('text=Curated Questions (4 Staged)')).toBeVisible();
+
+    // Edit Q1 inline -> promoted to manual, survives later CSV imports
+    await page.locator('button[aria-label="Edit question 1"]').click();
+    await page.fill('#exam-wizard-new-qtext', 'Edited Capital of Karnataka?');
+    await page.getByRole('button', { name: 'Save Edit', exact: true }).click();
+    await expect(page.locator('text=Edited Capital of Karnataka?')).toBeVisible();
+    await expect(page.locator('text=Curated Questions (4 Staged)')).toBeVisible();
+
+    // Step navigation matrix (Back/Continue & step tabs) + editing Step 1/2 settings
+    await page.click('button:has-text("1. Exam Details")');
+    await page.fill('#exam-wizard-title', `Matrix Updated Title ${Date.now()}`);
+    await page.click('button:has-text("2. Windows & Threshold")');
+    await page.click('button:has-text("3. Questions & CSV")');
+    await page.click('button:has-text("Back")');
+    await page.click('button:has-text("Continue")');
+    await expect(page.locator('text=Curated Questions (4 Staged)')).toBeVisible();
+
+    // Switch between paste, upload, and manual entry
+    await page.click('button:has-text("Bulk CSV Import")');
+    await page.click('button:has-text("UPLOAD CSV FILE")');
+    await page.click('button:has-text("PASTE CSV DATA")');
+    await page.click('button:has-text("Back to Manual Form")');
+    await expect(page.locator('text=Curated Questions (4 Staged)')).toBeVisible();
+
+    // Theme & viewport changes
+    await page.evaluate(() => {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.setAttribute('data-theme', 'light');
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('text=Curated Questions (4 Staged)')).toBeVisible();
+
+    // Duplicate upload of same reproduction CSV -> skips duplicates, preserves edited Q1 & manual question
+    await page.click('button:has-text("Bulk CSV Import")');
+    await page.click('button:has-text("UPLOAD CSV FILE")');
+    await page.setInputFiles('input[type="file"]', {
+      name: 'repro-dup.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'questiontext,A,B,C,D,Answer 1',
+          'What is the capital of Karnataka?,Mysuru,Bengaluru,Mangaluru,Hubballi,B',
+          'Which protocol is used to load web pages?,FTP,SMTP,HTTP,SSH,C',
+          '"Which numbers come next in the sequence: 2, 4, 8?",10,12,16,20,C',
+        ].join('\n'),
+        'utf8'
+      ),
+    });
+    await expect(page.locator('text=Curated Questions (5 Staged)')).not.toBeVisible();
+    await page.click('button:has-text("Done")');
+    await expect(page.locator('text=Edited Capital of Karnataka?')).toBeVisible();
+
+    // Discard confirmation: Cancel returns with everything intact
+    await page.click('button[aria-label="Close modal"]');
+    await expect(page.locator('text=/Discard \\d+ staged questions\\?/')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator('text=Edited Capital of Karnataka?')).toBeVisible();
+
+    // Discard & Close -> reopen for a new exam starts empty (0 Staged)
+    await page.click('button[aria-label="Close modal"]');
+    await page.getByRole('button', { name: 'Discard & Close', exact: true }).click();
+    await expect(page.locator('text=Curated Questions')).not.toBeVisible();
+
+    await page.click('button:has-text("Architect New Examination")');
+    await fillStep1And2(page, `Fresh Exam ${Date.now()}`);
+    await expect(page.locator('text=Curated Questions (0 Staged)')).toBeVisible();
   });
 });

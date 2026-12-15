@@ -37,6 +37,7 @@ const questionInputSchema = z
       errorMap: () => ({ message: 'Correct option must be A, B, C, or D' }),
     }),
     marks: z.coerce.number().positive('Marks must be greater than 0').max(1000).default(1),
+    negativeMarks: z.coerce.number().min(0).max(1000).optional().default(0),
     orderIndex: z.coerce.number().int().positive().optional(),
   })
   .superRefine((q, ctx) => {
@@ -757,6 +758,10 @@ examsRouter.get(
   }
 );
 
+const createExamIdempotencyCache = new Map<string, { exam: unknown; expiresAt: number }>();
+const createExamInFlight = new Map<string, Promise<unknown>>();
+const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000;
+
 // POST /api/exams (ADMIN)
 examsRouter.post(
   '/',
@@ -766,6 +771,23 @@ examsRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const body = req.body as z.infer<typeof createExamSchema>;
+      const rawIdemKey = req.get('idempotency-key')?.trim();
+      const idemKey = rawIdemKey ? `${req.user!.sub}:${rawIdemKey}` : null;
+
+      if (idemKey) {
+        const cached = createExamIdempotencyCache.get(idemKey);
+        if (cached && cached.expiresAt > Date.now()) {
+          sendSuccess(res, cached.exam, 201);
+          return;
+        }
+        const pending = createExamInFlight.get(idemKey);
+        if (pending) {
+          const existingResult = await pending;
+          sendSuccess(res, existingResult, 201);
+          return;
+        }
+      }
+
       const startWin = body.startWindow
         ? toMysqlDateTime(body.startWindow)
         : toMysqlDateTime(new Date().toISOString());
@@ -773,7 +795,7 @@ examsRouter.post(
         ? toMysqlDateTime(body.endWindow)
         : toMysqlDateTime(new Date(Date.now() + 7 * 86400000).toISOString());
 
-      const exam = await withConnection(async (conn) => {
+      const persistPromise = withConnection(async (conn) => {
         await conn.beginTransaction();
         try {
           const [result] = await conn.execute<ResultSetHeader>(
@@ -798,6 +820,7 @@ examsRouter.post(
           );
 
           const examId = result.insertId;
+          let persistedCount = 0;
 
           if (body.questions && body.questions.length > 0) {
             let orderIdx = 1;
@@ -818,6 +841,7 @@ examsRouter.post(
                   q.orderIndex ?? orderIdx++,
                 ]
               );
+              persistedCount++;
             }
           }
 
@@ -827,12 +851,32 @@ examsRouter.post(
           );
 
           await conn.commit();
-          return rows[0];
+          return { ...rows[0], question_count: persistedCount };
         } catch (e) {
           await conn.rollback();
           throw e;
         }
       });
+
+      if (idemKey) {
+        createExamInFlight.set(idemKey, persistPromise);
+      }
+
+      let exam: unknown;
+      try {
+        exam = await persistPromise;
+      } finally {
+        if (idemKey) {
+          createExamInFlight.delete(idemKey);
+        }
+      }
+
+      if (idemKey) {
+        createExamIdempotencyCache.set(idemKey, {
+          exam,
+          expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
+        });
+      }
 
       sendSuccess(res, exam, 201);
     } catch (err) {
@@ -882,7 +926,7 @@ async function handleUpdateExam(req: AuthenticatedRequest, res: Parameters<typeo
           (body.endWindow !== undefined && new Date(body.endWindow).getTime() !== new Date(existing.end_window).getTime()) ||
           (body.shuffleQuestions !== undefined && Boolean(body.shuffleQuestions) !== Boolean(existing.shuffle_questions)) ||
           (body.shuffleOptions !== undefined && Boolean(body.shuffleOptions) !== Boolean(existing.shuffle_options)) ||
-          (body.questions && body.questions.length > 0);
+          body.questions !== undefined;
 
         if (isEditingContent) {
           throw new AppError(
@@ -928,10 +972,18 @@ async function handleUpdateExam(req: AuthenticatedRequest, res: Parameters<typeo
         errors.minTrustScore = ['Minimum trust score must be between 0 and 100'];
       }
 
-      const qRows = await queryRows<RowDataPacket[]>('SELECT COUNT(*) AS count FROM Questions WHERE exam_id = ?', [examId]);
-      const currentQCount = Number(qRows[0]?.count ?? 0);
-      const newQCount = body.questions ? body.questions.length : 0;
-      if (currentQCount + newQCount === 0) {
+      const effectiveQCount =
+        body.questions !== undefined
+          ? body.questions.length
+          : Number(
+              (
+                await queryRows<RowDataPacket[]>(
+                  'SELECT COUNT(*) AS count FROM Questions WHERE exam_id = ?',
+                  [examId]
+                )
+              )[0]?.count ?? 0
+            );
+      if (effectiveQCount === 0) {
         errors.questions = ['At least 1 question is required to publish an exam'];
       }
 
@@ -976,12 +1028,9 @@ async function handleUpdateExam(req: AuthenticatedRequest, res: Parameters<typeo
           ]
         );
 
-        if (body.questions && body.questions.length > 0) {
-          const [orderRows] = await conn.execute<RowDataPacket[]>(
-            'SELECT COALESCE(MAX(order_index), 0) AS max_order FROM Questions WHERE exam_id = ?',
-            [examId]
-          );
-          let nextOrder = Number(orderRows[0]?.max_order ?? 0) + 1;
+        if (body.questions !== undefined) {
+          await conn.execute('DELETE FROM Questions WHERE exam_id = ?', [examId]);
+          let nextOrder = 1;
           for (const q of body.questions) {
             await conn.execute(
               `INSERT INTO Questions
@@ -1012,7 +1061,11 @@ async function handleUpdateExam(req: AuthenticatedRequest, res: Parameters<typeo
     const updated = await queryRows<ExamRow[]>('SELECT * FROM Exams WHERE id = ? LIMIT 1', [
       examId,
     ]);
-    sendSuccess(res, updated[0]);
+    const countRows = await queryRows<RowDataPacket[]>(
+      'SELECT COUNT(*) AS count FROM Questions WHERE exam_id = ?',
+      [examId]
+    );
+    sendSuccess(res, { ...updated[0], question_count: Number(countRows[0]?.count ?? 0) });
   } catch (err) {
     next(err);
   }

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useReducer } from 'react';
 import { motion } from 'framer-motion';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,6 +10,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  Pencil,
   Plus,
   Save,
   ShieldAlert,
@@ -24,36 +25,22 @@ import { QuantityStepperInput } from '../ui/QuantityStepperInput';
 import { useToast } from '../ui/useToast';
 import { api } from '../../lib/api';
 import type { AnswerOption, ExamItem } from '../../types/domain';
+import {
+  CSV_TEMPLATE_CONTENT,
+  parseCsvString,
+  stagingReducer,
+  type ColumnMappingEntry,
+  type ParsedCsvQuestion,
+  type QuestionDraft,
+} from './examQuestionImport';
+
+export type { ParsedCsvQuestion, QuestionDraft };
 
 interface ExamWizardModalProps {
   isOpen: boolean;
   editingExam?: ExamItem | null;
   onClose: () => void;
   onSuccess: (exam: ExamItem) => void;
-}
-
-export interface QuestionDraft {
-  questionText: string;
-  optionA: string;
-  optionB: string;
-  optionC: string;
-  optionD: string;
-  correctOption: AnswerOption;
-  marks: number;
-}
-
-export interface ParsedCsvQuestion {
-  rowNumber: number;
-  questionText: string;
-  optionA: string;
-  optionB: string;
-  optionC: string;
-  optionD: string;
-  correctOption: AnswerOption;
-  marks: number;
-  isValid: boolean;
-  isDuplicate?: boolean;
-  errorReason?: string;
 }
 
 interface StepIssue {
@@ -67,247 +54,6 @@ interface StepErrorGroup {
   step: 1 | 2 | 3;
   stepName: string;
   errors: StepIssue[];
-}
-
-function normalizeHeader(raw: string): string {
-  const h = raw.toLowerCase().trim().replace(/[\s_-]+/g, '');
-  if (['questiontext', 'question', 'prompt', 'qtext', 'questionprompt'].includes(h)) return 'question_text';
-  if (['optiona', 'opta', 'a', 'choicea', 'ansa'].includes(h)) return 'option_a';
-  if (['optionb', 'optb', 'b', 'choiceb', 'ansb'].includes(h)) return 'option_b';
-  if (['optionc', 'optc', 'c', 'choicec', 'ansc'].includes(h)) return 'option_c';
-  if (['optiond', 'optd', 'd', 'choiced', 'ansd'].includes(h)) return 'option_d';
-  if (
-    [
-      'correctoption',
-      'correctopt',
-      'correct',
-      'answer',
-      'answer1',
-      'ans1',
-      'ans',
-      'correctanswer',
-      'rightanswer',
-      'solution',
-      'correctopta/b/c/d',
-      'correctoptiona/b/c/d',
-      'key',
-    ].includes(h)
-  ) {
-    return 'correct_option';
-  }
-  if (['marks', 'points', 'score', 'pts', 'weight'].includes(h)) return 'marks';
-  return h;
-}
-
-function parseCsvRecords(text: string, delimiter: string): string[][] {
-  const records: string[][] = [];
-  let currentRecord: string[] = [];
-  let currentField = '';
-  let inQuotes = false;
-  let i = 0;
-
-  while (i < text.length) {
-    const char = text[i];
-    const nextChar = text[i + 1];
-
-    if (char === '"') {
-      if (inQuotes && nextChar === '"') {
-        currentField += '"';
-        i += 2;
-        continue;
-      } else {
-        inQuotes = !inQuotes;
-        i++;
-        continue;
-      }
-    }
-
-    if (!inQuotes) {
-      if (char === delimiter) {
-        currentRecord.push(currentField);
-        currentField = '';
-        i++;
-        continue;
-      }
-      if (char === '\r' && nextChar === '\n') {
-        currentRecord.push(currentField);
-        records.push(currentRecord);
-        currentRecord = [];
-        currentField = '';
-        i += 2;
-        continue;
-      }
-      if (char === '\n' || char === '\r') {
-        currentRecord.push(currentField);
-        records.push(currentRecord);
-        currentRecord = [];
-        currentField = '';
-        i++;
-        continue;
-      }
-    }
-
-    currentField += char;
-    i++;
-  }
-
-  if (currentField.length > 0 || currentRecord.length > 0) {
-    currentRecord.push(currentField);
-    records.push(currentRecord);
-  }
-
-  return records.filter((rec) => rec.some((cell) => cell.trim().length > 0));
-}
-
-function parseCsvString(
-  rawText: string,
-  existingQuestions: QuestionDraft[] = []
-): {
-  rows: ParsedCsvQuestion[];
-  validCount: number;
-  invalidCount: number;
-  duplicateCount: number;
-} {
-  let text = rawText.trim();
-  if (text.charCodeAt(0) === 0xfeff) {
-    text = text.slice(1);
-  }
-
-  if (!text) {
-    return { rows: [], validCount: 0, invalidCount: 0, duplicateCount: 0 };
-  }
-
-  const firstLine = text.split(/\r\n|\n|\r/)[0] || '';
-  const commaCount = (firstLine.match(/,/g) || []).length;
-  const semicolonCount = (firstLine.match(/;/g) || []).length;
-  const delimiter = semicolonCount > commaCount ? ';' : ',';
-
-  const rawRecords = parseCsvRecords(text, delimiter);
-  if (rawRecords.length === 0) {
-    return { rows: [], validCount: 0, invalidCount: 0, duplicateCount: 0 };
-  }
-
-  const firstRow = rawRecords[0];
-  const normalizedFirst = firstRow.map(normalizeHeader);
-  const hasHeader =
-    normalizedFirst.includes('question_text') ||
-    (normalizedFirst.includes('correct_option') && normalizedFirst.includes('marks'));
-
-  let colMap = {
-    question_text: 0,
-    option_a: 1,
-    option_b: 2,
-    option_c: 3,
-    option_d: 4,
-    correct_option: 5,
-    marks: 6,
-  };
-
-  let dataRows: string[][];
-
-  if (hasHeader) {
-    dataRows = rawRecords.slice(1);
-    const newMap: Record<string, number> = {};
-    normalizedFirst.forEach((h, idx) => {
-      newMap[h] = idx;
-    });
-    colMap = {
-      question_text: newMap['question_text'] ?? -1,
-      option_a: newMap['option_a'] ?? -1,
-      option_b: newMap['option_b'] ?? -1,
-      option_c: newMap['option_c'] ?? -1,
-      option_d: newMap['option_d'] ?? -1,
-      correct_option: newMap['correct_option'] ?? -1,
-      marks: newMap['marks'] ?? -1,
-    };
-  } else {
-    dataRows = rawRecords;
-  }
-
-  const rows: ParsedCsvQuestion[] = [];
-  const seenQuestions = new Set(
-    existingQuestions.map((q) => q.questionText.trim().toLowerCase()).filter(Boolean)
-  );
-  const numericOptionMap: Record<string, AnswerOption> = {
-    '1': 'A',
-    '2': 'B',
-    '3': 'C',
-    '4': 'D',
-  };
-
-  dataRows.forEach((record, index) => {
-    const rowNumber = index + (hasHeader ? 2 : 1);
-    const questionText = record[colMap.question_text]?.trim() ?? '';
-    const optionA = record[colMap.option_a]?.trim() ?? '';
-    const optionB = record[colMap.option_b]?.trim() ?? '';
-    const rawOptionC = record[colMap.option_c]?.trim();
-    const optionC = rawOptionC && rawOptionC.toUpperCase() !== 'N/A' ? rawOptionC : '';
-    const rawOptionD = record[colMap.option_d]?.trim();
-    const optionD = rawOptionD && rawOptionD.toUpperCase() !== 'N/A' ? rawOptionD : '';
-    const rawCorrectInput = (record[colMap.correct_option]?.trim() || '').toUpperCase();
-    const rawCorrect = numericOptionMap[rawCorrectInput] ?? rawCorrectInput;
-    const rawMarksStr = record[colMap.marks]?.trim() ?? '';
-    const parsedMarks = rawMarksStr === '' ? 1 : Number(rawMarksStr);
-    const isMarksValid = rawMarksStr === '' || (Number.isInteger(parsedMarks) && parsedMarks > 0);
-    const marks = isMarksValid ? parsedMarks : 1;
-
-    let isValid = true;
-    let isDuplicate = false;
-    let errorReason: string | undefined;
-
-    if (!questionText) {
-      isValid = false;
-      errorReason = 'Missing question prompt';
-    } else if (!optionA || !optionB) {
-      isValid = false;
-      errorReason = 'Option A and Option B are required';
-    } else if (!['A', 'B', 'C', 'D'].includes(rawCorrect)) {
-      isValid = false;
-      errorReason = `Invalid correct option: "${rawCorrectInput}". Must be A-D or 1-4`;
-    } else if (rawCorrect === 'C' && !optionC) {
-      isValid = false;
-      errorReason = 'Correct option C is specified, but Option C is empty';
-    } else if (rawCorrect === 'D' && !optionD) {
-      isValid = false;
-      errorReason = 'Correct option D is specified, but Option D is empty';
-    } else if (!isMarksValid) {
-      isValid = false;
-      errorReason = 'Marks must be a positive integer';
-    } else {
-      const normalizedKey = questionText.toLowerCase();
-      if (seenQuestions.has(normalizedKey)) {
-        isValid = false;
-        isDuplicate = true;
-        errorReason = 'Duplicate question (already staged or repeated in CSV)';
-      } else {
-        seenQuestions.add(normalizedKey);
-      }
-    }
-
-    const safeCorrect: AnswerOption = ['A', 'B', 'C', 'D'].includes(rawCorrect)
-      ? (rawCorrect as AnswerOption)
-      : 'A';
-
-    rows.push({
-      rowNumber,
-      questionText,
-      optionA,
-      optionB,
-      optionC: optionC || 'N/A',
-      optionD: optionD || 'N/A',
-      correctOption: safeCorrect,
-      marks,
-      isValid,
-      isDuplicate,
-      errorReason,
-    });
-  });
-
-  const validCount = rows.filter((r) => r.isValid).length;
-  const invalidCount = rows.filter((r) => !r.isValid).length;
-  const duplicateCount = rows.filter((r) => r.isDuplicate).length;
-
-  return { rows, validCount, invalidCount, duplicateCount };
 }
 
 export function ExamWizardModal({
@@ -343,14 +89,82 @@ export function ExamWizardModal({
   const [recordVideo, setRecordVideo] = useState(editingExam?.record_video !== undefined ? Boolean(editingExam.record_video) : true);
   const [recordAudio, setRecordAudio] = useState(editingExam?.record_audio !== undefined ? Boolean(editingExam.record_audio) : false);
 
-  // Step 3: Questions
-  const [questions, setQuestions] = useState<QuestionDraft[]>([]);
+  // Step 3: Questions (single source of truth)
+  const [questions, dispatchQuestions] = useReducer(stagingReducer, []);
+  const questionsRef = useRef<QuestionDraft[]>(questions);
+  questionsRef.current = questions;
+  const lastParsedPasteTextRef = useRef<string>('');
+  const inFlightFileParseRef = useRef<Promise<QuestionDraft[]> | null>(null);
+  const isSubmittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<string>(
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random()}`
+  );
+  const [isResolvingPublish, setIsResolvingPublish] = useState(false);
+  const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
   const [csvMode, setCsvMode] = useState(false);
   const [csvTab, setCsvTab] = useState<'upload' | 'paste'>('paste');
   const [csvText, setCsvText] = useState('');
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [parsedRows, setParsedRows] = useState<ParsedCsvQuestion[]>([]);
+  const [detectedMapping, setDetectedMapping] = useState<ColumnMappingEntry[]>([]);
+  const [usedPositionalFallback, setUsedPositionalFallback] = useState(false);
+  const [pendingCsvClear, setPendingCsvClear] = useState<string | null>(null);
   const [csvNotice, setCsvNotice] = useState<string | null>(null);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const skipNextDebounceRef = useRef(false);
+
+  // Reset wizard state cleanly whenever the modal opens for a new or different exam
+  useEffect(() => {
+    if (!isOpen) {
+      setShowDiscardModal(false);
+      return;
+    }
+    setCurrentStep(1);
+    setTitle(editingExam?.title ?? '');
+    setDescription(editingExam?.description ?? '');
+    setDurationMinutes(editingExam?.duration_minutes ?? 60);
+    const freshNow = new Date().toISOString().slice(0, 16);
+    const freshLater = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16);
+    setStartWindow(
+      editingExam?.start_window ? new Date(editingExam.start_window).toISOString().slice(0, 16) : freshNow
+    );
+    setEndWindow(
+      editingExam?.end_window ? new Date(editingExam.end_window).toISOString().slice(0, 16) : freshLater
+    );
+    setMinTrustScore(editingExam?.min_trust_score ?? 50);
+    setMaxExtensionMins(editingExam?.max_extension_mins ?? 30);
+    setShuffleQuestions(
+      editingExam?.shuffle_questions !== undefined ? Boolean(editingExam.shuffle_questions) : true
+    );
+    setShuffleOptions(
+      editingExam?.shuffle_options !== undefined ? Boolean(editingExam.shuffle_options) : true
+    );
+    setRecordVideo(editingExam?.record_video !== undefined ? Boolean(editingExam.record_video) : true);
+    setRecordAudio(editingExam?.record_audio !== undefined ? Boolean(editingExam.record_audio) : false);
+    setCsvMode(false);
+    setCsvTab('paste');
+    setCsvText('');
+    setCsvFile(null);
+    setParsedRows([]);
+    setDetectedMapping([]);
+    setUsedPositionalFallback(false);
+    setPendingCsvClear(null);
+    setCsvError(null);
+    setCsvNotice(null);
+    setEditingQuestionIdx(null);
+    setShowPublishModal(false);
+    setPublishErrors([]);
+    setTouched({});
+    lastParsedPasteTextRef.current = '';
+    questionsRef.current = [];
+    idempotencyKeyRef.current =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random()}`;
+    dispatchQuestions({ type: 'RESET' });
+  }, [isOpen, editingExam]);
 
   // Hydrate staged questions when editing an existing exam/draft
   useEffect(() => {
@@ -371,19 +185,19 @@ export function ExamWizardModal({
       }>(`/exams/${editingExam.id}`)
       .then((res) => {
         if (!active || !res.questions || res.questions.length === 0) return;
-        setQuestions((prev) =>
-          prev.length > 0
-            ? prev
-            : res.questions!.map((q) => ({
-                questionText: q.question_text,
-                optionA: q.option_a,
-                optionB: q.option_b,
-                optionC: q.option_c || '',
-                optionD: q.option_d || '',
-                correctOption: q.correct_option,
-                marks: q.marks,
-              }))
-        );
+        dispatchQuestions({
+          type: 'HYDRATE',
+          questions: res.questions.map((q) => ({
+            questionText: q.question_text,
+            optionA: q.option_a,
+            optionB: q.option_b,
+            optionC: q.option_c || '',
+            optionD: q.option_d || '',
+            correctOption: q.correct_option,
+            marks: q.marks,
+            source: 'existing',
+          })),
+        });
       })
       .catch(() => {
         // Ignore hydration errors; manual/CSV staging remains available
@@ -531,7 +345,13 @@ export function ExamWizardModal({
 
   // Save Exam Mutation
   const saveExamMutation = useMutation({
-    mutationFn: async ({ isPublished }: { isPublished: boolean }) => {
+    mutationFn: async ({
+      isPublished,
+      resolvedQuestions,
+    }: {
+      isPublished: boolean;
+      resolvedQuestions: QuestionDraft[];
+    }) => {
       let savedExam: ExamItem;
       const payload: Record<string, unknown> = {
         title: title.trim(),
@@ -548,8 +368,8 @@ export function ExamWizardModal({
         isPublished,
       };
 
-      if (questions.length > 0) {
-        payload.questions = questions.map((q, idx) => ({
+      if (resolvedQuestions.length > 0) {
+        payload.questions = resolvedQuestions.map((q, idx) => ({
           questionText: q.questionText,
           optionA: q.optionA,
           optionB: q.optionB,
@@ -557,14 +377,22 @@ export function ExamWizardModal({
           optionD: q.optionD || 'N/A',
           correctOption: q.correctOption,
           marks: q.marks,
+          negativeMarks: q.negativeMarks ?? 0,
           orderIndex: idx + 1,
         }));
+      } else if (editingExam && !editingExam.is_published) {
+        payload.questions = [];
       }
 
       if (editingExam) {
-        savedExam = await api.patch<ExamItem>(`/exams/${editingExam.id}`, payload);
+        savedExam = await api.patch<ExamItem & { question_count?: number }>(
+          `/exams/${editingExam.id}`,
+          payload
+        );
       } else {
-        savedExam = await api.post<ExamItem>('/exams', payload);
+        savedExam = await api.post<ExamItem & { question_count?: number }>('/exams', payload, {
+          headers: { 'Idempotency-Key': idempotencyKeyRef.current },
+        });
       }
 
       return savedExam;
@@ -572,12 +400,85 @@ export function ExamWizardModal({
     onSuccess: (savedExam) => {
       queryClient.invalidateQueries({ queryKey: ['proctor-exams-list'] });
       queryClient.invalidateQueries({ queryKey: ['admin-exams'] });
+      const savedCount = (savedExam as ExamItem & { question_count?: number }).question_count;
+      if (typeof savedCount === 'number' && savedCount > 0) {
+        toast.success(
+          `${savedCount} ${savedCount === 1 ? 'question' : 'questions'} saved`,
+          savedExam.is_published
+            ? 'Examination published and persisted.'
+            : 'Draft examination saved.'
+        );
+      }
       onSuccess(savedExam);
       onClose();
     },
-  });
+    onError: (err: unknown) => {
+      const apiErr = err as {
+        message?: string;
+        response?: {
+          data?: {
+            message?: string;
+            error?: { message?: string; details?: Array<{ path?: (string | number)[]; message?: string }> };
+            errors?: Array<{ path?: (string | number)[]; message?: string }>;
+          };
+        };
+      };
+      const data = apiErr?.response?.data;
+      const details = data?.error?.details ?? data?.errors;
+      const issues: StepIssue[] = [];
 
-  if (!isOpen) return null;
+      if (Array.isArray(details) && details.length > 0) {
+        for (const d of details) {
+          const fieldKey = String(d.path?.[0] ?? 'server');
+          const msg = d.message || 'Validation failed';
+          if (fieldKey === 'title') {
+            issues.push({ field: 'Title', message: msg, targetId: 'exam-wizard-title', step: 1 });
+          } else if (fieldKey === 'description') {
+            issues.push({
+              field: 'Syllabus & Instructions',
+              message: msg,
+              targetId: 'exam-wizard-description',
+              step: 1,
+            });
+          } else if (fieldKey === 'questions') {
+            issues.push({
+              field: 'Curated Questions',
+              message: msg,
+              targetId: 'exam-wizard-new-qtext',
+              step: 3,
+            });
+          } else {
+            issues.push({ field: fieldKey, message: msg, targetId: 'exam-wizard-title', step: 1 });
+          }
+        }
+      } else {
+        const msg =
+          data?.error?.message ||
+          data?.message ||
+          apiErr?.message ||
+          'Failed to save examination. Please try again.';
+        issues.push({
+          field: 'Server Error',
+          message: msg,
+          targetId: 'exam-wizard-new-qtext',
+          step: 3,
+        });
+      }
+
+      setPublishErrors([
+        {
+          step: issues[0]?.step ?? 3,
+          stepName: 'Server Validation',
+          errors: issues,
+        },
+      ]);
+      setShowPublishModal(true);
+    },
+    onSettled: () => {
+      isSubmittingRef.current = false;
+      setIsResolvingPublish(false);
+    },
+  });
 
   // Add individual question draft
   const handleAddQuestion = () => {
@@ -603,18 +504,27 @@ export function ExamWizardModal({
       return;
     }
 
-    setQuestions((prev) => [
-      ...prev,
-      {
-        questionText: newQText.trim(),
-        optionA: newOptA.trim(),
-        optionB: newOptB.trim(),
-        optionC: newOptC.trim() || 'N/A',
-        optionD: newOptD.trim() || 'N/A',
-        correctOption: newCorrect,
-        marks: Number(newMarks),
-      },
-    ]);
+    const draft: Omit<QuestionDraft, 'source'> = {
+      questionText: newQText.trim(),
+      optionA: newOptA.trim(),
+      optionB: newOptB.trim(),
+      optionC: newOptC.trim() || 'N/A',
+      optionD: newOptD.trim() || 'N/A',
+      correctOption: newCorrect,
+      marks: Number(newMarks),
+    };
+    if (editingQuestionIdx !== null) {
+      const existing = questions[editingQuestionIdx];
+      // Promote edited questions to 'manual' so subsequent CSV re-imports never overwrite user edits
+      dispatchQuestions({
+        type: 'UPDATE_AT',
+        index: editingQuestionIdx,
+        question: { ...draft, id: existing?.id, source: 'manual' },
+      });
+      setEditingQuestionIdx(null);
+    } else {
+      dispatchQuestions({ type: 'ADD_MANUAL', question: draft });
+    }
     setNewQText('');
     setNewOptA('');
     setNewOptB('');
@@ -627,12 +537,7 @@ export function ExamWizardModal({
 
   // CSV Template Downloader
   const handleDownloadTemplate = () => {
-    const sample =
-      `question_text,option_a,option_b,option_c,option_d,correct_option,marks\n` +
-      `"What does the ACID acronym stand for?","Atomicity Consistency Isolation Durability","Automated Centralized Integrated Data","Array Cluster Index Database","Access Control Identity Domain","A",2\n` +
-      `"Which isolation level prevents dirty reads but allows phantom reads?","READ UNCOMMITTED","READ COMMITTED","REPEATABLE READ","SERIALIZABLE","B",2\n` +
-      `"Which MySQL engine provides ACID transaction support?","InnoDB","MyISAM","MEMORY","CSV","A",1`;
-    const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([CSV_TEMPLATE_CONTENT], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -643,129 +548,170 @@ export function ExamWizardModal({
     URL.revokeObjectURL(url);
   };
 
-  // Parse CSV (Text or File)
-  const processCsvText = (raw: string) => {
+  // Auto-parse & stage CSV (Text or File), returning the resolved questions collection
+  const applyCsvImport = (raw: string, sourceTag: string, notify: boolean): QuestionDraft[] => {
     setCsvError(null);
     setCsvNotice(null);
+    setPendingCsvClear(null);
     try {
-      const result = parseCsvString(raw, questions);
+      const current = questionsRef.current;
+      const result = parseCsvString(raw, current, sourceTag);
+      setDetectedMapping(result.detectedMapping);
+      setUsedPositionalFallback(result.usedPositionalFallback);
+      if (sourceTag === 'csv:paste') {
+        lastParsedPasteTextRef.current = raw;
+      }
+      if (result.unparseableReason) {
+        setCsvError(result.unparseableReason);
+        setParsedRows([]);
+        return current;
+      }
       if (result.rows.length === 0) {
         setCsvError(
-          'No question rows found. Ensure CSV has: question_text, optA, optB, optC, optD, correct_opt (A-D or 1-4), marks'
+          'No question rows found. Ensure your CSV has a header row and at least one question row.'
         );
         setParsedRows([]);
-        return;
+        return current;
       }
       setParsedRows(result.rows);
+      const validRows = result.rows.filter((r) => r.isValid);
+      const action = {
+        type: 'REPLACE_CSV_SOURCE' as const,
+        source: sourceTag,
+        questions: validRows.map((r) => ({
+          questionText: r.questionText,
+          optionA: r.optionA,
+          optionB: r.optionB,
+          optionC: r.optionC,
+          optionD: r.optionD,
+          correctOption: r.correctOption,
+          marks: r.marks,
+          negativeMarks: r.negativeMarks,
+        })),
+      };
+      const resolved = stagingReducer(current, action);
+      questionsRef.current = resolved;
+      dispatchQuestions(action);
+      if (notify && validRows.length > 0) {
+        toast.success(
+          `${validRows.length} ${validRows.length === 1 ? 'question' : 'questions'} staged`,
+          'Valid CSV rows were automatically added to the exam blueprint.'
+        );
+      }
+      return resolved;
     } catch (err) {
       setCsvError(err instanceof Error ? err.message : 'Failed to parse CSV file');
       setParsedRows([]);
+      return questionsRef.current;
     }
   };
 
-  const handleParseCsv = () => {
-    if (csvTab === 'paste') {
+  // Resolve pending/in-flight CSV parses and return the authoritative staged collection
+  const resolveFinalQuestions = async (): Promise<QuestionDraft[]> => {
+    if (inFlightFileParseRef.current) {
+      await inFlightFileParseRef.current;
+    }
+    let latest = questionsRef.current;
+    if (
+      csvMode &&
+      csvTab === 'paste' &&
+      csvText.trim() &&
+      lastParsedPasteTextRef.current !== csvText
+    ) {
+      latest = applyCsvImport(csvText, 'csv:paste', false);
+    }
+    return latest;
+  };
+
+  // Debounced auto-parse when typing in the CSV textarea (300ms)
+  useEffect(() => {
+    if (!isOpen || !csvMode || csvTab !== 'paste') return;
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
       if (!csvText.trim()) {
-        setCsvError(
-          'No valid question rows found. Ensure CSV has: question_text, optA, optB, optC, optD, correct_opt (A/B/C/D), marks'
-        );
+        setParsedRows([]);
+        setDetectedMapping([]);
+        setUsedPositionalFallback(false);
+        setCsvError(null);
+        const hasPasteRows = questions.some((q) => q.source === 'csv:paste');
+        if (hasPasteRows) {
+          setPendingCsvClear('csv:paste');
+        }
         return;
       }
-      processCsvText(csvText);
-    } else if (csvFile) {
+      applyCsvImport(csvText, 'csv:paste', false);
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, csvText, csvMode, csvTab]);
+
+  if (!isOpen) return null;
+
+  const readAndStageFile = (file: File) => {
+    const isCsvType =
+      file.name.toLowerCase().endsWith('.csv') ||
+      file.type === 'text/csv' ||
+      file.type === 'application/vnd.ms-excel';
+    if (!isCsvType) {
+      setCsvError('Unsupported file type. Please upload a .csv file (text/csv).');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setCsvError('File exceeds maximum size of 2MB');
+      return;
+    }
+    setCsvFile(file);
+    setCsvError(null);
+    const parsePromise = new Promise<QuestionDraft[]>((resolve) => {
       const reader = new FileReader();
-      reader.onload = (e) => {
-        const content = String(e.target?.result || '');
-        processCsvText(content);
+      reader.onload = (event) => {
+        const resolved = applyCsvImport(String(event.target?.result || ''), 'csv:file', true);
+        resolve(resolved);
       };
       reader.onerror = () => {
         setCsvError('Failed to read CSV file');
+        resolve(questionsRef.current);
       };
-      reader.readAsText(csvFile);
-    } else {
-      setCsvError('Please select or drop a .csv file first');
-    }
+      reader.readAsText(file);
+    }).finally(() => {
+      if (inFlightFileParseRef.current === parsePromise) {
+        inFlightFileParseRef.current = null;
+      }
+    });
+    inFlightFileParseRef.current = parsePromise;
   };
 
   const handleFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      if (file.size > 2 * 1024 * 1024) {
-        setCsvError('File exceeds maximum size of 2MB');
-        return;
-      }
-      setCsvFile(file);
-      setCsvError(null);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        processCsvText(String(event.target?.result || ''));
-      };
-      reader.readAsText(file);
+      readAndStageFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      if (file.size > 2 * 1024 * 1024) {
-        setCsvError('File exceeds maximum size of 2MB');
-        return;
-      }
-      setCsvFile(file);
-      setCsvError(null);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        processCsvText(String(event.target?.result || ''));
-      };
-      reader.readAsText(file);
+      readAndStageFile(e.target.files[0]);
     }
   };
 
-  const handleImportValidRows = () => {
-    const validRows = parsedRows.filter((r) => r.isValid);
-    if (validRows.length === 0) return;
-
-    setQuestions((prev) => [
-      ...prev,
-      ...validRows.map((r) => ({
-        questionText: r.questionText,
-        optionA: r.optionA,
-        optionB: r.optionB,
-        optionC: r.optionC,
-        optionD: r.optionD,
-        correctOption: r.correctOption,
-        marks: r.marks,
-      })),
-    ]);
-
-    toast.success(
-      `${validRows.length} ${validRows.length === 1 ? 'question' : 'questions'} staged`,
-      'Questions added to the exam blueprint.'
-    );
-    setCsvNotice(null);
+  const handleConfirmClearCsv = () => {
+    if (!pendingCsvClear) return;
+    lastParsedPasteTextRef.current = '';
+    dispatchQuestions({ type: 'REMOVE_CSV_SOURCE', source: pendingCsvClear });
+    setPendingCsvClear(null);
     setParsedRows([]);
-    setCsvText('');
-    setCsvFile(null);
-    setCsvMode(false);
-  };
-
-  const handleCloseCsvPreview = (exitCsvMode: boolean) => {
-    if (parsedRows.length > 0) {
-      const msg = 'Preview closed without importing — nothing was staged.';
-      setCsvNotice(msg);
-      toast.info('Nothing staged', msg);
-    }
-    setParsedRows([]);
-    setCsvError(null);
-    if (exitCsvMode) {
-      setCsvMode(false);
-    }
+    setDetectedMapping([]);
+    setUsedPositionalFallback(false);
+    toast.info('CSV questions removed', 'Manually added questions were preserved.');
   };
 
   // Draft Save Handler
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
+    if (isSubmittingRef.current || saveExamMutation.isPending) return;
     if (!title.trim()) {
       setTouched((prev) => ({ ...prev, title: true }));
       setCurrentStep(1);
@@ -774,14 +720,21 @@ export function ExamWizardModal({
       }, 50);
       return;
     }
-    saveExamMutation.mutate({ isPublished: false });
+    isSubmittingRef.current = true;
+    setIsResolvingPublish(true);
+    const resolvedQuestions = await resolveFinalQuestions();
+    saveExamMutation.mutate({ isPublished: false, resolvedQuestions });
   };
 
   // Publish Check & Modal Trigger
-  const handlePublishClick = () => {
+  const handlePublishClick = async () => {
+    if (isSubmittingRef.current || saveExamMutation.isPending) return;
+    isSubmittingRef.current = true;
+    setIsResolvingPublish(true);
+
+    const resolvedQuestions = await resolveFinalQuestions();
     const errs1 = getStep1Errors();
     const errs2 = getStep2Errors();
-    const errs3 = getStep3Errors();
 
     const groups: StepErrorGroup[] = [];
 
@@ -838,20 +791,24 @@ export function ExamWizardModal({
       groups.push({ step: 2, stepName: 'Step 2: Windows & Threshold', errors: list });
     }
 
-    if (Object.keys(errs3).length > 0) {
-      const list: StepIssue[] = [];
-      if (errs3.questions) {
-        list.push({
-          field: 'Curated Questions',
-          message: errs3.questions,
-          targetId: 'exam-wizard-new-qtext',
-          step: 3,
-        });
-      }
-      groups.push({ step: 3, stepName: 'Step 3: Questions & CSV', errors: list });
+    if (resolvedQuestions.length < 1) {
+      groups.push({
+        step: 3,
+        stepName: 'Step 3: Questions & CSV',
+        errors: [
+          {
+            field: 'Curated Questions',
+            message: `Curated Questions: ${resolvedQuestions.length} staged. Add at least 1`,
+            targetId: 'exam-wizard-new-qtext',
+            step: 3,
+          },
+        ],
+      });
     }
 
     if (groups.length > 0) {
+      isSubmittingRef.current = false;
+      setIsResolvingPublish(false);
       setTouched({
         title: true,
         description: true,
@@ -866,7 +823,7 @@ export function ExamWizardModal({
       return;
     }
 
-    saveExamMutation.mutate({ isPublished: true });
+    saveExamMutation.mutate({ isPublished: true, resolvedQuestions });
   };
 
   const jumpToField = (step: 1 | 2 | 3, targetId: string) => {
@@ -892,9 +849,7 @@ export function ExamWizardModal({
   const handleSafeClose = () => {
     const isDirty = Boolean(title.trim() || description.trim() || questions.length > 0);
     if (isDirty) {
-      if (window.confirm('Discard unsaved exam changes?')) {
-        onClose();
-      }
+      setShowDiscardModal(true);
     } else {
       onClose();
     }
@@ -977,7 +932,8 @@ export function ExamWizardModal({
                 variant="secondary"
                 size="sm"
                 leftIcon={<Save className="w-4 h-4" />}
-                isLoading={saveExamMutation.isPending}
+                isLoading={isResolvingPublish || saveExamMutation.isPending}
+                disabled={isResolvingPublish || saveExamMutation.isPending}
                 onClick={handleSaveDraft}
               >
                 Save as draft
@@ -996,7 +952,8 @@ export function ExamWizardModal({
                 <NeonButton
                   variant="success"
                   size="md"
-                  isLoading={saveExamMutation.isPending}
+                  isLoading={isResolvingPublish || saveExamMutation.isPending}
+                  disabled={isResolvingPublish || saveExamMutation.isPending}
                   leftIcon={<CheckCircle2 className="w-4 h-4" />}
                   onClick={handlePublishClick}
                 >
@@ -1414,14 +1371,9 @@ export function ExamWizardModal({
                     size="sm"
                     leftIcon={<FileSpreadsheet className="w-4 h-4" />}
                     onClick={() => {
-                      if (csvMode && parsedRows.length > 0) {
-                        handleCloseCsvPreview(true);
-                      } else {
-                        setCsvMode(!csvMode);
-                        setParsedRows([]);
-                        setCsvError(null);
-                        setCsvNotice(null);
-                      }
+                      setCsvMode(!csvMode);
+                      setCsvError(null);
+                      setCsvNotice(null);
                     }}
                   >
                     {csvMode ? 'Back to Manual Form' : 'Bulk CSV Import'}
@@ -1487,13 +1439,11 @@ export function ExamWizardModal({
                       {csvTab === 'paste' && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setCsvText(
-                              `question_text,option_a,option_b,option_c,option_d,correct_option,marks\n` +
-                              `"What does the ACID acronym stand for?","Atomicity Consistency Isolation Durability","Automated Centralized Integrated Data","Array Cluster Index Database","Access Control Identity Domain","A",2\n` +
-                              `"Which isolation level prevents dirty reads but allows phantom reads?","READ UNCOMMITTED","READ COMMITTED","REPEATABLE READ","SERIALIZABLE","B",2`
-                            )
-                          }
+                          onClick={() => {
+                            skipNextDebounceRef.current = true;
+                            setCsvText(CSV_TEMPLATE_CONTENT);
+                            applyCsvImport(CSV_TEMPLATE_CONTENT, 'csv:paste', true);
+                          }}
                           className="text-[11px] text-brand hover:underline cursor-pointer flex items-center gap-1 font-semibold"
                         >
                           <Sparkles className="w-3 h-3" />
@@ -1512,33 +1462,32 @@ export function ExamWizardModal({
                   </div>
 
                   {/* TAB 1: PASTE CSV */}
-                  {csvTab === 'paste' && parsedRows.length === 0 && (
+                  {csvTab === 'paste' && (
                     <div className="space-y-3">
                       <textarea
                         value={csvText}
                         onChange={(e) => setCsvText(e.target.value)}
-                        rows={6}
-                        placeholder={`question_text,option_a,option_b,option_c,option_d,correct_option,marks\n"What is ACID atomicity?","All operations succeed or all fail","Automatic concurrency","Any database engine","Asynchronous replication","A",2`}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData.getData('text');
+                          if (pasted.trim()) {
+                            skipNextDebounceRef.current = true;
+                            const nextVal = pasted;
+                            setCsvText(nextVal);
+                            applyCsvImport(nextVal, 'csv:paste', true);
+                            e.preventDefault();
+                          } else if (questions.some((q) => q.source === 'csv:paste')) {
+                            setPendingCsvClear('csv:paste');
+                          }
+                        }}
+                        rows={5}
+                        placeholder={`Paste or type CSV here (auto-stages valid rows):\nquestion_text,option_a,option_b,option_c,option_d,correct_option,marks\n"What is ACID atomicity?","All operations succeed or all fail","Automatic concurrency","Any database engine","Asynchronous replication","A",2`}
                         className="w-full rounded-xl border border-border bg-background p-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand focus:ring-1 focus:ring-brand focus:outline-none"
                       />
-                      <div className="flex justify-end gap-2">
-                        <NeonButton variant="ghost" size="sm" onClick={() => handleCloseCsvPreview(true)}>
-                          Cancel
-                        </NeonButton>
-                        <NeonButton
-                          variant="primary"
-                          size="sm"
-                          leftIcon={<Upload className="w-4 h-4" />}
-                          onClick={handleParseCsv}
-                        >
-                          Preview & Validate CSV
-                        </NeonButton>
-                      </div>
                     </div>
                   )}
 
                   {/* TAB 2: UPLOAD CSV FILE */}
-                  {csvTab === 'upload' && parsedRows.length === 0 && (
+                  {csvTab === 'upload' && (
                     <div className="space-y-3">
                       <div
                         onDragOver={(e) => {
@@ -1558,7 +1507,7 @@ export function ExamWizardModal({
                           Drag and drop your .csv file here
                         </p>
                         <p className="text-[11px] text-muted-foreground mb-3">
-                          Supports RFC 4180 format, comma or semicolon delimiters (max 2MB)
+                          Supports comma, semicolon, or tab delimiters (auto-stages on select, max 2MB)
                         </p>
 
                         <input
@@ -1586,19 +1535,36 @@ export function ExamWizardModal({
                           </div>
                         )}
                       </div>
+                    </div>
+                  )}
 
-                      <div className="flex justify-end gap-2">
-                        <NeonButton variant="ghost" size="sm" onClick={() => handleCloseCsvPreview(true)}>
-                          Cancel
+                  {/* CONFIRMATION WHEN CLEARING STAGED CSV */}
+                  {pendingCsvClear && (
+                    <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs font-mono flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>
+                          Remove {questions.filter((q) => q.source === pendingCsvClear).length} CSV-staged{' '}
+                          {questions.filter((q) => q.source === pendingCsvClear).length === 1
+                            ? 'question'
+                            : 'questions'}
+                          ? Manual questions will be kept.
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <NeonButton
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPendingCsvClear(null)}
+                        >
+                          Keep Them
                         </NeonButton>
                         <NeonButton
-                          variant="primary"
+                          variant="danger"
                           size="sm"
-                          disabled={!csvFile}
-                          leftIcon={<Upload className="w-4 h-4" />}
-                          onClick={handleParseCsv}
+                          onClick={handleConfirmClearCsv}
                         >
-                          Preview & Validate CSV
+                          Remove CSV Questions
                         </NeonButton>
                       </div>
                     </div>
@@ -1606,61 +1572,141 @@ export function ExamWizardModal({
 
                   {/* CSV ERROR MESSAGE */}
                   {csvError && (
-                    <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 text-xs flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{csvError}</span>
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 text-xs space-y-2"
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{csvError}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 pl-6 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={handleDownloadTemplate}
+                          className="underline hover:no-underline font-semibold cursor-pointer"
+                        >
+                          Download template
+                        </button>
+                        {csvTab === 'paste' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              skipNextDebounceRef.current = true;
+                              setCsvText(CSV_TEMPLATE_CONTENT);
+                              applyCsvImport(CSV_TEMPLATE_CONTENT, 'csv:paste', true);
+                            }}
+                            className="underline hover:no-underline font-semibold cursor-pointer"
+                          >
+                            Insert Example CSV
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
+
+                  {/* LIVE STATUS PANEL & SCREEN READER SUMMARY */}
+                  <div className="sr-only" aria-live="polite">
+                    {questions.length} {questions.length === 1 ? 'question' : 'questions'} staged
+                  </div>
 
                   {/* CSV PREVIEW TABLE */}
                   {parsedRows.length > 0 && (
                     <div className="space-y-3">
-                      {/* Summary Strip */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-background border border-border">
-                        <div className="flex items-center gap-2 font-mono text-xs">
-                          {(() => {
-                            const validCount = parsedRows.filter((r) => r.isValid).length;
-                            const invalidCount = parsedRows.filter((r) => !r.isValid && !r.isDuplicate).length;
-                            const duplicateCount = parsedRows.filter((r) => r.isDuplicate).length;
-                            if (invalidCount === 0 && duplicateCount === 0) {
-                              return (
-                                <span className="text-emerald-500 font-semibold flex items-center gap-1">
-                                  <CheckCircle2 className="w-4 h-4" />
-                                  <span>{validCount} valid, 0 invalid, 0 duplicates found</span>
-                                </span>
-                              );
-                            }
-                            return (
-                              <span className="text-amber-500 font-semibold flex items-center gap-1">
-                                <AlertCircle className="w-4 h-4" />
-                                <span>
-                                  {validCount} valid, {invalidCount} invalid, {duplicateCount} duplicate{duplicateCount === 1 ? '' : 's'} — only valid rows will be imported
-                                </span>
-                              </span>
-                            );
-                          })()}
+                      {usedPositionalFallback && (
+                        <div className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px] font-mono flex items-center gap-2">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Positional column mapping used (no recognized header row): Question, A, B, C, D, Answer
+                          </span>
                         </div>
+                      )}
 
-                        <div className="flex items-center gap-2">
-                          <NeonButton
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleCloseCsvPreview(false)}
-                          >
-                            Cancel / Re-upload
-                          </NeonButton>
-                          <NeonButton
-                            variant="success"
-                            size="sm"
-                            disabled={parsedRows.filter((r) => r.isValid).length === 0}
-                            leftIcon={<CheckCircle2 className="w-4 h-4" />}
-                            onClick={handleImportValidRows}
-                          >
-                            Import {parsedRows.filter((r) => r.isValid).length} Valid{' '}
-                            {parsedRows.filter((r) => r.isValid).length === 1 ? 'Row' : 'Rows'}
-                          </NeonButton>
+                      {detectedMapping.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-muted-foreground">
+                          <span className="font-semibold text-foreground">Detected columns:</span>
+                          {detectedMapping.map((m) => (
+                            <span
+                              key={m.field}
+                              className="px-2 py-0.5 rounded-md bg-background border border-border text-foreground"
+                            >
+                              {m.header} → {m.field}
+                            </span>
+                          ))}
                         </div>
-                      </div>
+                      )}
+
+                      {/* Live Metrics Grid */}
+                      {(() => {
+                        const validCount = parsedRows.filter((r) => r.isValid).length;
+                        const invalidCount = parsedRows.filter((r) => !r.isValid && !r.isDuplicate).length;
+                        const duplicateCount = parsedRows.filter((r) => r.isDuplicate).length;
+                        return (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center font-mono">
+                              <div className="rounded-lg bg-background border border-border p-2">
+                                <div className="text-[10px] text-muted-foreground uppercase">Rows Detected</div>
+                                <div className="text-sm font-bold text-foreground tabular-nums">{parsedRows.length}</div>
+                              </div>
+                              <div className="rounded-lg bg-background border border-border p-2">
+                                <div className="text-[10px] text-muted-foreground uppercase">Parsed</div>
+                                <div className="text-sm font-bold text-foreground tabular-nums">{parsedRows.length}</div>
+                              </div>
+                              <div className="rounded-lg bg-background border border-border p-2">
+                                <div className="text-[10px] text-muted-foreground uppercase">Valid</div>
+                                <div className="text-sm font-bold text-emerald-500 tabular-nums">{validCount}</div>
+                              </div>
+                              <div className="rounded-lg bg-background border border-border p-2">
+                                <div className="text-[10px] text-muted-foreground uppercase">Invalid</div>
+                                <div className="text-sm font-bold text-rose-500 tabular-nums">{invalidCount}</div>
+                              </div>
+                              <div className="rounded-lg bg-background border border-border p-2">
+                                <div className="text-[10px] text-muted-foreground uppercase">Duplicates</div>
+                                <div className="text-sm font-bold text-amber-500 tabular-nums">{duplicateCount}</div>
+                              </div>
+                              <div className="rounded-lg bg-background border border-border p-2">
+                                <div className="text-[10px] text-muted-foreground uppercase">Total Staged</div>
+                                <div className="text-sm font-bold text-brand tabular-nums">{questions.length}</div>
+                              </div>
+                            </div>
+
+                            {/* Summary Strip */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-background border border-border">
+                              <div className="flex flex-col gap-0.5 font-mono text-xs">
+                                {invalidCount === 0 && duplicateCount === 0 ? (
+                                  <span className="text-emerald-500 font-semibold flex items-center gap-1">
+                                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                    <span>{validCount} valid, 0 invalid, 0 duplicates — automatically staged</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-amber-500 font-semibold flex items-center gap-1">
+                                    <AlertCircle className="w-4 h-4 shrink-0" />
+                                    <span>
+                                      {validCount} valid, {invalidCount} invalid, {duplicateCount} duplicate{duplicateCount === 1 ? '' : 's'} — valid rows automatically staged
+                                    </span>
+                                  </span>
+                                )}
+                                <span className="text-[11px] text-muted-foreground">
+                                  Staged {validCount} {validCount === 1 ? 'question' : 'questions'} automatically
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <NeonButton
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setCsvMode(false);
+                                    setParsedRows([]);
+                                  }}
+                                >
+                                  Done
+                                </NeonButton>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Scrollable Table */}
                       <div className="max-h-60 overflow-y-auto rounded-xl border border-border overflow-x-auto scrollbar-thin">
@@ -1671,51 +1717,97 @@ export function ExamWizardModal({
                               <th className="p-2.5">Question Prompt</th>
                               <th className="p-2.5">Option A</th>
                               <th className="p-2.5">Option B</th>
-                              <th className="p-2.5">Correct</th>
+                              <th className="p-2.5">Option C</th>
+                              <th className="p-2.5">Option D</th>
+                              <th className="p-2.5">Correct Answer</th>
                               <th className="p-2.5">Marks</th>
                               <th className="p-2.5">Status</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/50">
-                            {parsedRows.map((row) => (
-                              <tr
-                                key={row.rowNumber}
-                                className={row.isValid ? 'hover:bg-muted/40' : 'bg-rose-500/5 hover:bg-rose-500/10'}
-                              >
-                                <td className="p-2.5 font-bold text-muted-foreground">{row.rowNumber}</td>
-                                <td className="p-2.5 max-w-[200px] truncate text-foreground" title={row.questionText}>
-                                  {row.questionText || <span className="text-rose-500 italic">[Empty]</span>}
-                                </td>
-                                <td className="p-2.5 max-w-[120px] truncate text-muted-foreground" title={row.optionA}>
-                                  {row.optionA || <span className="text-rose-500 italic">[Empty]</span>}
-                                </td>
-                                <td className="p-2.5 max-w-[120px] truncate text-muted-foreground" title={row.optionB}>
-                                  {row.optionB || <span className="text-rose-500 italic">[Empty]</span>}
-                                </td>
-                                <td className="p-2.5">
-                                  <span className="font-bold text-emerald-500 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
-                                    {row.correctOption}
-                                  </span>
-                                </td>
-                                <td className="p-2.5 text-muted-foreground">{row.marks}</td>
-                                <td className="p-2.5">
-                                  {row.isValid ? (
-                                    <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500 font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">
-                                      <CheckCircle2 className="w-3 h-3" />
-                                      Valid
+                            {parsedRows.map((row) => {
+                              const correctText =
+                                row.correctOption === 'A'
+                                  ? row.optionA
+                                  : row.correctOption === 'B'
+                                  ? row.optionB
+                                  : row.correctOption === 'C'
+                                  ? row.optionC
+                                  : row.optionD;
+                              return (
+                                <tr
+                                  key={row.rowNumber}
+                                  className={row.isValid ? 'hover:bg-muted/40' : 'bg-rose-500/5 hover:bg-rose-500/10'}
+                                >
+                                  <td className="p-2.5 font-bold text-muted-foreground">{row.rowNumber}</td>
+                                  <td className="p-2.5 max-w-[200px] truncate text-foreground" title={row.questionText}>
+                                    {row.questionText || <span className="text-rose-500 italic">[Empty]</span>}
+                                  </td>
+                                  <td
+                                    className={`p-2.5 max-w-[110px] truncate ${
+                                      row.isValid && row.correctOption === 'A'
+                                        ? 'text-emerald-500 font-semibold'
+                                        : 'text-muted-foreground'
+                                    }`}
+                                    title={row.optionA}
+                                  >
+                                    {row.optionA || <span className="text-rose-500 italic">[Empty]</span>}
+                                  </td>
+                                  <td
+                                    className={`p-2.5 max-w-[110px] truncate ${
+                                      row.isValid && row.correctOption === 'B'
+                                        ? 'text-emerald-500 font-semibold'
+                                        : 'text-muted-foreground'
+                                    }`}
+                                    title={row.optionB}
+                                  >
+                                    {row.optionB || <span className="text-rose-500 italic">[Empty]</span>}
+                                  </td>
+                                  <td
+                                    className={`p-2.5 max-w-[110px] truncate ${
+                                      row.isValid && row.correctOption === 'C'
+                                        ? 'text-emerald-500 font-semibold'
+                                        : 'text-muted-foreground'
+                                    }`}
+                                    title={row.optionC}
+                                  >
+                                    {row.optionC}
+                                  </td>
+                                  <td
+                                    className={`p-2.5 max-w-[110px] truncate ${
+                                      row.isValid && row.correctOption === 'D'
+                                        ? 'text-emerald-500 font-semibold'
+                                        : 'text-muted-foreground'
+                                    }`}
+                                    title={row.optionD}
+                                  >
+                                    {row.optionD}
+                                  </td>
+                                  <td className="p-2.5 max-w-[150px] truncate">
+                                    <span className="font-bold text-emerald-500 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
+                                      {row.correctOption} · {correctText}
                                     </span>
-                                  ) : (
-                                    <span
-                                      className="inline-flex items-center gap-1 text-[10px] text-rose-500 font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30"
-                                      title={row.errorReason}
-                                    >
-                                      <AlertCircle className="w-3 h-3" />
-                                      {row.errorReason}
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
+                                  </td>
+                                  <td className="p-2.5 text-muted-foreground">{row.marks}</td>
+                                  <td className="p-2.5">
+                                    {row.isValid ? (
+                                      <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500 font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">
+                                        <CheckCircle2 className="w-3 h-3" />
+                                        Valid
+                                      </span>
+                                    ) : (
+                                      <span
+                                        className="inline-flex items-center gap-1 text-[10px] text-rose-500 font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30"
+                                        title={row.errorReason}
+                                      >
+                                        <AlertCircle className="w-3 h-3" />
+                                        {row.errorReason}
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -1806,7 +1898,7 @@ export function ExamWizardModal({
                         leftIcon={<Plus className="w-3.5 h-3.5" />}
                         onClick={handleAddQuestion}
                       >
-                        Add
+                        {editingQuestionIdx !== null ? 'Save Edit' : 'Add'}
                       </NeonButton>
                     </div>
                   </div>
@@ -1828,13 +1920,37 @@ export function ExamWizardModal({
                           Answer: <strong className="text-emerald-500">{q.correctOption}</strong> ({q.marks} pts)
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setQuestions((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1 rounded text-muted-foreground hover:text-rose-500 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Edit question ${idx + 1}`}
+                          onClick={() => {
+                            setEditingQuestionIdx(idx);
+                            setNewQText(q.questionText);
+                            setNewOptA(q.optionA);
+                            setNewOptB(q.optionB);
+                            setNewOptC(q.optionC === 'N/A' ? '' : q.optionC);
+                            setNewOptD(q.optionD === 'N/A' ? '' : q.optionD);
+                            setNewCorrect(q.correctOption);
+                            setNewMarks(q.marks);
+                            setCsvMode(false);
+                          }}
+                          className="p-1 rounded text-muted-foreground hover:text-brand cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete question ${idx + 1}`}
+                          onClick={() => {
+                            if (editingQuestionIdx === idx) setEditingQuestionIdx(null);
+                            dispatchQuestions({ type: 'REMOVE_AT', index: idx });
+                          }}
+                          className="p-1 rounded text-muted-foreground hover:text-rose-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1918,6 +2034,55 @@ export function ExamWizardModal({
             </div>
           ))}
         </div>
+      </Modal>
+
+      {/* DISCARD CONFIRMATION MODAL */}
+      <Modal
+        isOpen={showDiscardModal}
+        onClose={() => setShowDiscardModal(false)}
+        size="sm"
+        title={
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-base font-bold text-foreground">
+                {questions.length > 0
+                  ? `Discard ${questions.length} staged ${questions.length === 1 ? 'question' : 'questions'}?`
+                  : 'Discard unsaved exam changes?'}
+              </h4>
+              <p className="text-xs font-mono text-muted-foreground">
+                Closing now will discard your unsubmitted wizard changes.
+              </p>
+            </div>
+          </div>
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <NeonButton variant="ghost" size="sm" onClick={() => setShowDiscardModal(false)}>
+              Cancel
+            </NeonButton>
+            <NeonButton
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                setShowDiscardModal(false);
+                onClose();
+              }}
+            >
+              Discard & Close
+            </NeonButton>
+          </div>
+        }
+      >
+        <p className="text-xs font-mono text-muted-foreground">
+          {questions.length > 0
+            ? `You currently have ${questions.length} staged ${
+                questions.length === 1 ? 'question' : 'questions'
+              } in this examination blueprint. Choose Cancel to return with everything intact.`
+            : 'You have unsaved details in this examination blueprint. Choose Cancel to keep editing.'}
+        </p>
       </Modal>
     </>
   );

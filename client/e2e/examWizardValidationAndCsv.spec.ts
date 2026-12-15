@@ -14,7 +14,11 @@ test.describe('Exam Wizard Required-Field Validation & CSV Import', () => {
     const examCatalogTab = page.getByText(/Exam Catalog/i).first();
     await expect(examCatalogTab).toBeVisible({ timeout: 15000 });
     await examCatalogTab.click();
-    await expect(page.locator('text=Curated Assessment Directory')).toBeVisible({ timeout: 10000 });
+    const dirHeading = page.locator('text=Curated Assessment Directory');
+    if (!(await dirHeading.isVisible().catch(() => false))) {
+      await examCatalogTab.click();
+    }
+    await expect(dirHeading).toBeVisible({ timeout: 15000 });
   });
 
   test('1. Blank wizard cannot publish and lists every missing item in "Before you can publish" panel', async ({
@@ -120,22 +124,16 @@ test.describe('Exam Wizard Required-Field Validation & CSV Import', () => {
     // Check Template download link is visible
     await expect(page.locator('button:has-text("Download template")')).toBeVisible();
 
-    // Click "Insert Example CSV"
+    // Click "Insert Example CSV" — auto-parses and auto-stages immediately
     await page.click('button:has-text("Insert Example CSV")');
 
-    // Click Parse
-    await page.click('button:has-text("Preview & Validate CSV")');
-
     // Preview table must be visible with summary strip
-    await expect(page.locator('text=2 valid, 0 invalid, 0 duplicates found')).toBeVisible();
-    await expect(page.locator('text=Atomicity Consistency Isolation Durability')).toBeVisible();
-    await expect(page.locator('text=Which isolation level prevents dirty reads')).toBeVisible();
+    await expect(page.locator('text=3 valid, 0 invalid, 0 duplicates — automatically staged')).toBeVisible();
+    await expect(page.locator('table >> text=What is the capital of Karnataka?')).toBeVisible();
+    await expect(page.locator('table >> text=Which protocol is used to load web pages?')).toBeVisible();
 
-    // Import valid rows
-    await page.click('button:has-text("Import 2 Valid Rows")');
-
-    // Verified staged count
-    await expect(page.locator('text=Curated Questions (2 Staged)')).toBeVisible();
+    // Verified staged count updated immediately without a second click
+    await expect(page.locator('text=Curated Questions (3 Staged)')).toBeVisible();
 
     // Now publish the exam with 2 questions!
     await page.click('button:has-text("Publish & Finalize Assessment")');
